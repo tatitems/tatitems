@@ -2,6 +2,7 @@
 # Sauvegarde quotidienne de la base et des fichiers joints du TMS (cron : 30 2 * * * /opt/tati-tms/backup.sh).
 # Garde 14 jours sur le VPS. Copier aussi ces fichiers hors du VPS (sinon une panne du VPS les emporte).
 set -eu
+umask 077 # sauvegardes lisibles par root seulement
 DIR=/opt/tati-tms/backups
 mkdir -p "$DIR"
 cd /opt/tati-tms
