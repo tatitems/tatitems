@@ -1,4 +1,5 @@
-# TMS sur le VPS : application + PostgreSQL. À placer dans /opt/tati-tms avec un fichier .env (voir vps.env.example).
+# TMS sur le VPS : application + PostgreSQL. Dans /opt/tati-tms, avec le code dans ./src (git clone) et un fichier .env (voir vps.env.example).
+# Compiler : nice -n 10 docker compose build
 # Démarrer : docker compose up -d
 # Migrations : docker compose run --rm tools npx tsx scripts/migrate.mts
 # Données de départ : docker compose run --rm tools npx tsx scripts/seed.mts
@@ -23,22 +24,29 @@ services:
       test: ["CMD-SHELL", "pg_isready -U tms -d tati_tms"]
       interval: 10s
       retries: 5
+    mem_limit: 384m
     # Aucun port publié : la base n'est joignable que par l'application.
 
   app:
-    image: ghcr.io/tatitems/tati-tms:latest
+    image: tati-tms:latest
+    build:
+      context: ./src
+      target: runner
     restart: unless-stopped
     environment: *env
     depends_on:
       db:
         condition: service_healthy
-    # Écoute seulement en local ; le serveur web du VPS (HTTPS) transmet les requêtes.
+    # Écoute seulement en local ; Caddy (HTTPS) transmet les requêtes de tms.tatitems.tech.
     ports:
       - "127.0.0.1:3001:3000"
     mem_limit: 768m
 
   tools:
-    image: ghcr.io/tatitems/tati-tms:tools
+    image: tati-tms:tools
+    build:
+      context: ./src
+      target: tools
     profiles: ["tools"]
     environment:
       <<: *env
