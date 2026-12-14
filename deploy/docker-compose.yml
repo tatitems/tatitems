@@ -1,4 +1,4 @@
-# TMS sur le VPS : application + PostgreSQL. À placer dans /opt/tati-tms avec un fichier .env (voir .env.vps.example).
+# TMS sur le VPS : application + PostgreSQL. À placer dans /opt/tati-tms avec un fichier .env (voir vps.env.example).
 # Démarrer : docker compose up -d
 # Migrations : docker compose run --rm tools npx tsx scripts/migrate.mts
 # Données de départ : docker compose run --rm tools npx tsx scripts/seed.mts
