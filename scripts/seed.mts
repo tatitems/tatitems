@@ -130,13 +130,18 @@ await db.transaction(async (tx) => {
       entityId: id,
       summary: `Création du premier administrateur ${email} (installation)`,
     });
-    // Identifiants notés dans .env.local (fichier local, jamais publié) plutôt qu'affichés.
-    const envFile = ".env.local";
-    const current = existsSync(envFile) ? readFileSync(envFile, "utf8") : "";
-    if (!current.includes("SEED_ADMIN_PASSWORD=")) {
-      appendFileSync(envFile, `\n# Premier administrateur (à changer après la première connexion)\nSEED_ADMIN_EMAIL=${email}\nSEED_ADMIN_PASSWORD=${password}\n`);
+    if (process.env.SEED_ADMIN_PASSWORD) {
+      // Mot de passe fourni par l'environnement (serveur) : rien à noter.
+      console.log(`Administrateur créé : ${email}.`);
+    } else {
+      // Mot de passe généré : noté dans .env.local (fichier local, jamais publié) plutôt qu'affiché.
+      const envFile = ".env.local";
+      const current = existsSync(envFile) ? readFileSync(envFile, "utf8") : "";
+      if (!current.includes("SEED_ADMIN_PASSWORD=")) {
+        appendFileSync(envFile, `\n# Premier administrateur (à changer après la première connexion)\nSEED_ADMIN_EMAIL=${email}\nSEED_ADMIN_PASSWORD=${password}\n`);
+      }
+      console.log(`Administrateur créé : ${email} (mot de passe dans ${envFile}).`);
     }
-    console.log(`Administrateur créé : ${email} (mot de passe dans ${envFile}).`);
   }
 });
 

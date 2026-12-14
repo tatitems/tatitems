@@ -1,0 +1,52 @@
+# TMS sur le VPS : application + PostgreSQL. À placer dans /opt/tati-tms avec un fichier .env (voir .env.vps.example).
+# Démarrer : docker compose up -d
+# Migrations : docker compose run --rm tools npx tsx scripts/migrate.mts
+# Données de départ : docker compose run --rm tools npx tsx scripts/seed.mts
+name: tati-tms
+
+x-env: &env
+  DATABASE_URL: postgres://tms:${PG_PASSWORD}@db:5432/tati_tms
+  BETTER_AUTH_URL: ${TMS_URL}
+  BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: tati_tms
+      POSTGRES_USER: tms
+      POSTGRES_PASSWORD: ${PG_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tms -d tati_tms"]
+      interval: 10s
+      retries: 5
+    # Aucun port publié : la base n'est joignable que par l'application.
+
+  app:
+    image: ghcr.io/tatitems/tati-tms:latest
+    restart: unless-stopped
+    environment: *env
+    depends_on:
+      db:
+        condition: service_healthy
+    # Écoute seulement en local ; le serveur web du VPS (HTTPS) transmet les requêtes.
+    ports:
+      - "127.0.0.1:3001:3000"
+    mem_limit: 768m
+
+  tools:
+    image: ghcr.io/tatitems/tati-tms:tools
+    profiles: ["tools"]
+    environment:
+      <<: *env
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
