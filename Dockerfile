@@ -17,8 +17,8 @@ RUN npm run build
 
 FROM node:24-alpine AS runner
 WORKDIR /app
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
-RUN addgroup -S tms && adduser -S tms -G tms
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 UPLOAD_DIR=/data/uploads
+RUN addgroup -S tms && adduser -S tms -G tms && mkdir -p /data/uploads && chown tms:tms /data/uploads
 COPY --from=build --chown=tms:tms /app/.next/standalone ./
 COPY --from=build --chown=tms:tms /app/.next/static ./.next/static
 COPY --from=build --chown=tms:tms /app/public ./public

@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   // Pas de pré-rendu statique (Cache Components) : rendu à chaque requête, plus simple et plus sûr.
   cacheComponents: false,
   poweredByHeader: false,
+  // Photos et notices produits : 10 Mo par fichier (contrôlé dans lib/storage.ts).
+  experimental: { serverActions: { bodySizeLimit: "12mb" } },
   output: "standalone", // image Docker légère pour le VPS
   turbopack: {
     rules: {

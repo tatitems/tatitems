@@ -109,6 +109,21 @@ await db.transaction(async (tx) => {
     ])
     .onConflictDoNothing();
 
+  // Catégories initiales (SFD 4.2), modifiables ensuite dans Catalogue > Catégories.
+  await tx
+    .insert(s.category)
+    .values(
+      [
+        "Équipements et machines médicales",
+        "Instruments chirurgicaux",
+        "Dispositifs médicaux",
+        "Consommables médicaux",
+        "Kits et accessoires",
+        "Autres produits",
+      ].map((name) => ({ name })),
+    )
+    .onConflictDoNothing();
+
   // Premier administrateur : créé une seule fois.
   const email = (process.env.SEED_ADMIN_EMAIL ?? "admin@tati.local").toLowerCase();
   const [existing] = await tx.select().from(s.user).where(eq(s.user.email, email));

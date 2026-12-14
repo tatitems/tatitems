@@ -38,6 +38,8 @@ services:
       db:
         condition: service_healthy
     # Écoute seulement en local ; Caddy (HTTPS) transmet les requêtes de tms.tatitems.tech.
+    volumes:
+      - uploads:/data/uploads # photos et notices produits
     ports:
       - "127.0.0.1:3001:3000"
     mem_limit: 768m
@@ -58,3 +60,4 @@ services:
 
 volumes:
   pgdata:
+  uploads:

@@ -1,6 +1,7 @@
 import type { ModuleId } from "@/lib/permissions";
 
-export type NavItem = { label: string; href: string; module: ModuleId; phase: number };
+/** ready : écran déjà livré alors que sa phase est en cours. */
+export type NavItem = { label: string; href: string; module: ModuleId; phase: number; ready?: boolean };
 export type NavSection = { label: string; items: NavItem[] };
 
 /** Menu latéral de la SFD (section 18). Les écrans des phases suivantes apparaissent grisés. */
@@ -9,9 +10,9 @@ export const NAVIGATION: NavSection[] = [
   {
     label: "Catalogue",
     items: [
-      { label: "Produits", href: "/catalogue/produits", module: "products", phase: 2 },
-      { label: "Catégories", href: "/catalogue/categories", module: "products", phase: 2 },
-      { label: "Marques", href: "/catalogue/marques", module: "products", phase: 2 },
+      { label: "Produits", href: "/catalogue/produits", module: "products", phase: 2, ready: true },
+      { label: "Catégories", href: "/catalogue/categories", module: "products", phase: 2, ready: true },
+      { label: "Marques", href: "/catalogue/marques", module: "products", phase: 2, ready: true },
     ],
   },
   {

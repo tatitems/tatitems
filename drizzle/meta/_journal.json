@@ -8,6 +8,13 @@
       "when": 1796990245576,
       "tag": "0000_young_proteus",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797262056991,
+      "tag": "0001_catalogue",
+      "breakpoints": true
     }
   ]
 }

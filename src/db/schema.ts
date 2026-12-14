@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   bigserial,
   boolean,
   date,
@@ -8,8 +9,10 @@ import {
   numeric,
   pgTable,
   primaryKey,
+  serial,
   text,
   timestamp,
+  unique,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
@@ -242,6 +245,101 @@ export const approvalThreshold = pgTable("approval_threshold", {
   value: numeric("value", { precision: 14, scale: 2 }).notNull(),
   unit: text("unit").notNull(), // MAD ou %
 });
+
+/* ------------------------------------------------------------------ */
+/* Catalogue (SFD module 02)                                           */
+/* ------------------------------------------------------------------ */
+
+/** Familles et sous-familles (2 niveaux), configurables (SFD 4.2). */
+export const category = pgTable(
+  "category",
+  {
+    id: serial("id").primaryKey(),
+    name: text("name").notNull(),
+    parentId: integer("parent_id").references((): AnyPgColumn => category.id),
+    active: boolean("active").notNull().default(true),
+  },
+  (t) => [unique("category_parent_name").on(t.parentId, t.name).nullsNotDistinct()],
+);
+
+export const brand = pgTable("brand", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  active: boolean("active").notNull().default(true),
+});
+
+export const product = pgTable(
+  "product",
+  {
+    id: text("id").primaryKey(),
+    reference: text("reference").notNull().unique(),
+    designation: text("designation").notNull(),
+    categoryId: integer("category_id").references(() => category.id),
+    brandId: integer("brand_id").references(() => brand.id),
+    manufacturerRef: text("manufacturer_ref").notNull().default(""),
+    description: text("description").notNull().default(""),
+    barcode: text("barcode").notNull().default(""),
+    unitCode: text("unit_code")
+      .notNull()
+      .references(() => unit.code),
+    /** Dernier coût d'acquisition en MAD, frais d'approche inclus. Masqué sans le droit « coûts ». */
+    purchasePrice: numeric("purchase_price", { precision: 14, scale: 4 }),
+    salePrice: numeric("sale_price", { precision: 14, scale: 2 }).notNull().default("0"),
+    taxRateId: text("tax_rate_id")
+      .notNull()
+      .references(() => taxRate.id),
+    minStock: numeric("min_stock", { precision: 14, scale: 3 }).notNull().default("0"),
+    maxStock: numeric("max_stock", { precision: 14, scale: 3 }),
+    defaultWarehouse: text("default_warehouse").references(() => warehouse.code),
+    defaultLocation: text("default_location").notNull().default(""),
+    /** none | lot | serial (SFD 5.5) */
+    tracking: text("tracking").notNull().default("none"),
+    expiryManaged: boolean("expiry_managed").notNull().default(false),
+    customMade: boolean("custom_made").notNull().default(false),
+    regNumber: text("reg_number").notNull().default(""),
+    regDate: date("reg_date"),
+    active: boolean("active").notNull().default(true),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("product_designation").on(t.designation), index("product_category").on(t.categoryId)],
+);
+
+/** Photos et documents (fiche technique, notice, certificat) d'un produit. */
+export const productFile = pgTable(
+  "product_file",
+  {
+    id: text("id").primaryKey(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(), // photo | document
+    name: text("name").notNull(),
+    mime: text("mime").notNull(),
+    size: integer("size").notNull(),
+    storageKey: text("storage_key").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  },
+  (t) => [index("product_file_product").on(t.productId)],
+);
+
+/** Historique des prix d'achat et de vente (SFD 4.3). */
+export const productPriceHistory = pgTable(
+  "product_price_history",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(), // purchase | sale
+    oldPrice: numeric("old_price", { precision: 14, scale: 4 }),
+    newPrice: numeric("new_price", { precision: 14, scale: 4 }),
+    at: ts("at").notNull().defaultNow(),
+    userName: text("user_name"),
+  },
+  (t) => [index("product_price_history_product").on(t.productId, t.at)],
+);
 
 /* ------------------------------------------------------------------ */
 /* Journal d'activité (SFD règle 10)                                   */

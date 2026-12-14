@@ -13,8 +13,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const sections = NAVIGATION.map((s) => ({
     ...s,
     items: s.items
-      .filter((i) => i.phase > CURRENT_PHASE || can(user, i.module, "view") || i.href === "/")
-      .map((i) => ({ ...i, available: i.phase <= CURRENT_PHASE })),
+      .map((i) => ({ ...i, available: i.phase <= CURRENT_PHASE || Boolean(i.ready) }))
+      .filter((i) => !i.available || can(user, i.module, "view") || i.href === "/"),
   })).filter((s) => s.items.length > 0);
 
   return (

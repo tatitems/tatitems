@@ -43,3 +43,6 @@ next-env.d.ts
 
 # base locale PGlite
 /.data
+
+# fichiers joints (photos, notices)
+/uploads
