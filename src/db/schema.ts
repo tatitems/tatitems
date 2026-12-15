@@ -752,6 +752,89 @@ export const supplierInvoiceLine = pgTable(
   (t) => [index("supplier_invoice_line_invoice").on(t.invoiceId), index("supplier_invoice_line_order_line").on(t.orderLineId)],
 );
 
+/**
+ * Dossier d'import (SFD 7.5) : une ou plusieurs commandes, la déclaration en douane et les factures de frais
+ * d'approche. À la clôture, les frais sont répartis sur les produits reçus et le coût du stock restant est recalculé.
+ */
+export const importFile = pgTable("import_file", {
+  id: serial("id").primaryKey(),
+  number: text("number").notNull().unique(), // DIM-2026-00001
+  label: text("label").notNull(),
+  customsNumber: text("customs_number").notNull().default(""), // n° de la déclaration (DUM)
+  customsDate: date("customs_date"),
+  /** value (prorata de la valeur, par défaut) | quantity */
+  method: text("method").notNull().default("value"),
+  /** open | closed (frais répartis) */
+  status: text("status").notNull().default("open"),
+  notes: text("notes").notNull().default(""),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdByName: text("created_by_name").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  closedAt: ts("closed_at"),
+  closedByName: text("closed_by_name"),
+});
+
+/** Une commande appartient au plus à un dossier. */
+export const importFileOrder = pgTable("import_file_order", {
+  orderId: integer("order_id")
+    .primaryKey()
+    .references(() => purchaseOrder.id),
+  fileId: integer("file_id")
+    .notNull()
+    .references(() => importFile.id, { onDelete: "cascade" }),
+});
+
+/** Facture de frais d'approche, en MAD. La TVA récupérable est notée à part : elle n'entre pas dans le coût. */
+export const importCost = pgTable(
+  "import_cost",
+  {
+    id: serial("id").primaryKey(),
+    fileId: integer("file_id")
+      .notNull()
+      .references(() => importFile.id, { onDelete: "cascade" }),
+    category: text("category").notNull(),
+    provider: text("provider").notNull().default(""),
+    reference: text("reference").notNull().default(""),
+    costDate: date("cost_date").notNull(),
+    amountMad: numeric("amount_mad", { precision: 14, scale: 2 }).notNull(),
+    taxMad: numeric("tax_mad", { precision: 14, scale: 2 }).notNull().default("0"),
+    fileKey: text("file_key"),
+    fileName: text("file_name"),
+    fileMime: text("file_mime"),
+    createdByName: text("created_by_name").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("import_cost_file").on(t.fileId)],
+);
+
+/** Résultat de la répartition, ligne de commande par ligne de commande (figé à la clôture). */
+export const importAllocation = pgTable(
+  "import_allocation",
+  {
+    id: serial("id").primaryKey(),
+    fileId: integer("file_id")
+      .notNull()
+      .references(() => importFile.id, { onDelete: "cascade" }),
+    orderLineId: integer("order_line_id")
+      .notNull()
+      .references(() => purchaseOrderLine.id),
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id),
+    quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
+    /** Valeur reçue en MAD (prix converti + transport de la commande). */
+    baseValue: numeric("base_value", { precision: 14, scale: 2 }).notNull(),
+    share: numeric("share", { precision: 14, scale: 2 }).notNull(),
+    unitExtra: numeric("unit_extra", { precision: 14, scale: 4 }).notNull(),
+    /** Coût de revient unitaire en MAD : coût de réception + frais d'approche. */
+    landedUnitCost: numeric("landed_unit_cost", { precision: 14, scale: 4 }).notNull(),
+    /** Part des frais portée par le stock restant (le reste concerne des unités déjà sorties). */
+    stockIncrease: numeric("stock_increase", { precision: 14, scale: 2 }).notNull(),
+    prevPurchasePrice: numeric("prev_purchase_price", { precision: 14, scale: 4 }),
+  },
+  (t) => [index("import_allocation_file").on(t.fileId)],
+);
+
 /* ------------------------------------------------------------------ */
 /* Journal d'activité (SFD règle 10)                                   */
 /* ------------------------------------------------------------------ */

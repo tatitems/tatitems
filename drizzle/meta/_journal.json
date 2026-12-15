@@ -57,6 +57,13 @@
       "when": 1797336391148,
       "tag": "0007_factures_fournisseurs",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797343750147,
+      "tag": "0008_dossiers_import",
+      "breakpoints": true
     }
   ]
 }

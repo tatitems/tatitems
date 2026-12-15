@@ -155,6 +155,8 @@ export async function receiveOrder(tx: Tx, me: Me, input: ReceiptInput) {
         movementId: mv.id,
       });
     }
+    // Prix d'achat de la fiche : dernier coût d'acquisition en MAD (les frais d'approche s'y ajoutent à la clôture du dossier d'import).
+    await tx.update(schema.product).set({ purchasePrice: String(unitCost) }).where(eq(schema.product.id, p.id));
     l.receivedQty = String(r3(Number(l.receivedQty) + r.quantity));
     await tx.update(schema.purchaseOrderLine).set({ receivedQty: l.receivedQty }).where(eq(schema.purchaseOrderLine.id, l.id));
   }
@@ -173,6 +175,12 @@ export async function cancelReceipt(tx: Tx, me: Me, receiptId: number, reason: s
   if (!rc) throw new StockError("Réception introuvable.");
   if (rc.status !== "validated") throw new StockError("Cette réception est déjà annulée.");
   const [po] = await tx.select().from(schema.purchaseOrder).where(eq(schema.purchaseOrder.id, rc.orderId)).for("update");
+  const [dim] = await tx
+    .select({ number: schema.importFile.number })
+    .from(schema.importFileOrder)
+    .innerJoin(schema.importFile, eq(schema.importFile.id, schema.importFileOrder.fileId))
+    .where(and(eq(schema.importFileOrder.orderId, rc.orderId), eq(schema.importFile.status, "closed")));
+  if (dim) throw new StockError(`La commande fait partie du dossier d'import ${dim.number}, clôturé : rouvrez-le avant d'annuler la réception.`);
   const rlines = await tx.select().from(schema.purchaseReceiptLine).where(eq(schema.purchaseReceiptLine.receiptId, rc.id));
   for (const rl of rlines) {
     if (rl.movementId) {

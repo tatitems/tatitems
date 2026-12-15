@@ -72,7 +72,7 @@ async function assertNoInventory(tx: Tx, warehouses: (string | null)[], type: st
 }
 
 /** Quantité totale possédée (tous dépôts, transit compris) : base du coût moyen pondéré. */
-async function ownedQty(tx: Tx, productId: string) {
+export async function ownedQty(tx: Tx, productId: string) {
   const [b] = await tx.select({ q: sum(schema.stockBalance.qty) }).from(schema.stockBalance).where(eq(schema.stockBalance.productId, productId));
   const [t] = await tx
     .select({ q: sum(schema.stockMovement.quantity) })

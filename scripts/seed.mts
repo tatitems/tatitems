@@ -70,6 +70,7 @@ await db.transaction(async (tx) => {
       { code: "BCF", label: "Commande fournisseur", prefix: "BCF" },
       { code: "BRF", label: "Réception fournisseur", prefix: "BRF" },
       { code: "FFR", label: "Facture fournisseur", prefix: "FFR" },
+      { code: "DIM", label: "Dossier d'import", prefix: "DIM" },
       { code: "REC", label: "Reçu de paiement", prefix: "REC" },
       { code: "MVT", label: "Mouvement de stock", prefix: "MVT" },
       { code: "INV", label: "Inventaire", prefix: "INV" },
