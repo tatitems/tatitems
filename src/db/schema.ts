@@ -1131,6 +1131,80 @@ export const stockReservation = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* Ventes : livraisons (SFD 9.4)                                       */
+/* ------------------------------------------------------------------ */
+
+/** Bon de livraison : c'est lui qui sort le stock. Une commande se livre en plusieurs fois. */
+export const delivery = pgTable(
+  "delivery",
+  {
+    id: serial("id").primaryKey(),
+    number: text("number").notNull().unique(), // BL-2026-00001
+    orderId: integer("order_id")
+      .notNull()
+      .references(() => salesOrder.id),
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customer.id),
+    /** delivered | cancelled */
+    status: text("status").notNull().default("delivered"),
+    deliveryDate: date("delivery_date").notNull(),
+    notes: text("notes").notNull().default(""),
+    /** Bon signé par le client (photo ou scan). */
+    signedKey: text("signed_key"),
+    signedName: text("signed_name"),
+    signedMime: text("signed_mime"),
+    signedSize: integer("signed_size"),
+    signedAt: ts("signed_at"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    cancelledAt: ts("cancelled_at"),
+    cancelReason: text("cancel_reason"),
+  },
+  (t) => [index("delivery_order").on(t.orderId), index("delivery_customer").on(t.customerId)],
+);
+
+/** Quantité livrée par ligne de commande. */
+export const deliveryItem = pgTable(
+  "delivery_item",
+  {
+    id: serial("id").primaryKey(),
+    deliveryId: integer("delivery_id")
+      .notNull()
+      .references(() => delivery.id, { onDelete: "cascade" }),
+    orderLineId: integer("order_line_id")
+      .notNull()
+      .references(() => salesOrderLine.id),
+    quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
+  },
+  (t) => [index("delivery_item_delivery").on(t.deliveryId)],
+);
+
+/** Ce qui sort physiquement : produit (composant d'un kit), lot ou série, dépôt, avec le mouvement de stock. */
+export const deliveryPick = pgTable(
+  "delivery_pick",
+  {
+    id: serial("id").primaryKey(),
+    deliveryId: integer("delivery_id")
+      .notNull()
+      .references(() => delivery.id, { onDelete: "cascade" }),
+    orderLineId: integer("order_line_id")
+      .notNull()
+      .references(() => salesOrderLine.id),
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id),
+    lotId: integer("lot_id").references(() => stockLot.id),
+    warehouse: text("warehouse").notNull(),
+    location: text("location").notNull().default(""),
+    quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
+    movementId: bigint("movement_id", { mode: "number" }).references(() => stockMovement.id),
+  },
+  (t) => [index("delivery_pick_delivery").on(t.deliveryId)],
+);
+
+/* ------------------------------------------------------------------ */
 /* Journal d'activité (SFD règle 10)                                   */
 /* ------------------------------------------------------------------ */
 

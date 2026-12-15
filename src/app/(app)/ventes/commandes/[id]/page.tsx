@@ -9,8 +9,9 @@ import { can, requirePermission } from "@/lib/authz";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { todayMorocco } from "@/lib/lots";
 import { formatMoney } from "@/lib/purchase";
+import { DELIVERABLE } from "@/lib/delivery";
 import { quoteTotals } from "@/lib/quote";
-import { CUSTOM_STAGE, depositAmount, needsDirection, SO_CANCELLABLE, SO_EDITABLE, SO_OPEN, type CustomStage, type SoStatus } from "@/lib/sales-order";
+import { CUSTOM_STAGE, deliverable, depositAmount, needsDirection, SO_CANCELLABLE, SO_EDITABLE, SO_OPEN, type CustomStage, type SoStatus } from "@/lib/sales-order";
 import { thresholdValue } from "@/lib/settings";
 import { fmtQty } from "@/lib/stock-types";
 import { approveOrder, cancelOrder, finishProduction, recordBalance, recordDeposit, rejectOrder, startProduction, submitOrder } from "../actions";
@@ -56,6 +57,7 @@ export default async function OrderPage({ params }: PageProps<"/ventes/commandes
     .where(and(eq(schema.salesOrder.customerId, customer.id), inArray(schema.salesOrder.status, SO_OPEN), ne(schema.salesOrder.id, id)));
   const reasons = needsDirection({ maxDiscount: Number(o.maxDiscount), discountLimit, creditLimit: customer.creditLimit == null ? null : Number(customer.creditLimit), exposure: open.reduce((a, r) => a + Number(r.t), 0), ttc: Number(o.totalTtc) });
   const history = await db.select().from(schema.auditLog).where(and(eq(schema.auditLog.entity, "sales_order"), eq(schema.auditLog.entityId, String(id)))).orderBy(desc(schema.auditLog.at)).limit(40);
+  const deliveries = await db.select().from(schema.delivery).where(eq(schema.delivery.orderId, id)).orderBy(asc(schema.delivery.id));
   const dep = depositAmount(Number(o.totalTtc), Number(o.depositPct ?? 0));
   const canPay = can(me, "payments", "create");
 
@@ -289,7 +291,32 @@ export default async function OrderPage({ params }: PageProps<"/ventes/commandes
               </ActionForm>
             </section>
           )}
-          {status === "confirmed" && <p className="card p-5 text-sm text-text-2">La livraison avec bon numéroté arrive à l&apos;étape suivante.</p>}
+          {DELIVERABLE.includes(status) && edit && deliverable(o.kind, o.customStage) && (
+            <section className="card p-5">
+              <h2 className="mb-1 font-medium">Livrer</h2>
+              <p className="mb-3 text-xs text-text-3">Bon de livraison numéroté : choix des lots ou séries, sortie du stock.</p>
+              <Link href={`/ventes/livraisons/nouvelle?commande=${id}`} className="btn btn-primary">
+                Créer un bon de livraison
+              </Link>
+            </section>
+          )}
+          {DELIVERABLE.includes(status) && custom && !deliverable(o.kind, o.customStage) && <p className="card p-5 text-sm text-text-2">Livraison possible après paiement du solde.</p>}
+          {deliveries.length > 0 && (
+            <section className="card p-5">
+              <h2 className="mb-3 font-medium">Bons de livraison</h2>
+              <ul className="flex flex-col gap-2 text-sm">
+                {deliveries.map((x) => (
+                  <li key={x.id} className="flex items-center justify-between gap-2">
+                    <Link href={`/ventes/livraisons/${x.id}`} className="font-mono hover:text-accent">
+                      {x.number}
+                    </Link>
+                    <span className="text-text-2">{formatDate(x.deliveryDate)}</span>
+                    <span className={`badge ${x.status === "cancelled" ? "" : "badge-ok"}`}>{x.status === "cancelled" ? "Annulé" : "Livré"}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {SO_CANCELLABLE.includes(status) && edit && (
             <details className="card p-5">

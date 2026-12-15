@@ -322,8 +322,10 @@ export async function startInventory(tx: Tx, me: { id: string; name: string }, w
  * de stock vendables (hors Quarantaine, lots bloqués ou expirés), péremption la plus proche d'abord.
  * Les produits sur mesure n'ont pas de stock. Lève une StockError listant les manques.
  */
-export async function reserveOrder(tx: Tx, orderId: number) {
-  const lines = await tx.select().from(schema.salesOrderLine).where(eq(schema.salesOrderLine.orderId, orderId));
+export async function reserveOrder(tx: Tx, orderId: number, opts: { lineIds?: number[]; strict?: boolean } = {}) {
+  const strict = opts.strict ?? true;
+  const all = await tx.select().from(schema.salesOrderLine).where(eq(schema.salesOrderLine.orderId, orderId));
+  const lines = opts.lineIds ? all.filter((l) => opts.lineIds!.includes(l.id)) : all;
   const products = await tx.select().from(schema.product).where(inArray(schema.product.id, lines.map((l) => l.productId)));
   const byId = new Map(products.map((p) => [p.id, p]));
   const comps = await tx.select().from(schema.kitComponent).where(inArray(schema.kitComponent.kitId, products.filter((p) => p.isKit).map((p) => p.id).concat("")));
@@ -350,10 +352,12 @@ export async function reserveOrder(tx: Tx, orderId: number) {
       )
       .for("update", { of: schema.stockBalance });
     const plan = planReservation(rows.map((r) => ({ id: r.id, free: Number(r.qty) - Number(r.reserved), expiry: r.expiry })), n.qty);
-    if (plan.missing > 0) {
+    // Hors réservation stricte (reliquat d'une livraison partielle), on réserve ce qui existe sans bloquer.
+    if (plan.missing > 0 && strict) {
       shortages.push(`${refs.get(n.productId)} : il manque ${fmtQty(plan.missing)}`);
       continue;
     }
+    if (plan.missing > 0 && strict) continue;
     for (const a of plan.allocations) {
       await tx.update(schema.stockBalance).set({ reserved: sql`${schema.stockBalance.reserved} + ${a.qty}`, updatedAt: new Date() }).where(eq(schema.stockBalance.id, a.balanceId));
       await tx.insert(schema.stockReservation).values({ orderLineId: n.lineId, productId: n.productId, balanceId: a.balanceId, qty: String(a.qty) });
@@ -362,9 +366,9 @@ export async function reserveOrder(tx: Tx, orderId: number) {
   if (shortages.length) throw new StockError(`Stock disponible insuffisant (${shortages.join(" ; ")}).`);
 }
 
-/** Libère toutes les réservations d'une commande (annulation). */
-export async function releaseOrder(tx: Tx, orderId: number) {
-  const lineIds = (await tx.select({ id: schema.salesOrderLine.id }).from(schema.salesOrderLine).where(eq(schema.salesOrderLine.orderId, orderId))).map((l) => l.id);
+/** Libère les réservations d'une commande, ou de certaines de ses lignes (annulation, livraison). */
+export async function releaseOrder(tx: Tx, orderId: number, only?: number[]) {
+  const lineIds = (await tx.select({ id: schema.salesOrderLine.id }).from(schema.salesOrderLine).where(eq(schema.salesOrderLine.orderId, orderId))).map((l) => l.id).filter((id) => !only || only.includes(id));
   if (!lineIds.length) return;
   const rows = await tx.select().from(schema.stockReservation).where(inArray(schema.stockReservation.orderLineId, lineIds));
   for (const r of rows) await tx.update(schema.stockBalance).set({ reserved: sql`${schema.stockBalance.reserved} - ${r.qty}`, updatedAt: new Date() }).where(eq(schema.stockBalance.id, r.balanceId));
