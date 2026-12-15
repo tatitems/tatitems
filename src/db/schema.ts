@@ -1040,6 +1040,97 @@ export const quoteLine = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* Ventes : commandes clients (SFD 9.3, 9.5)                           */
+/* ------------------------------------------------------------------ */
+
+export const salesOrder = pgTable(
+  "sales_order",
+  {
+    id: serial("id").primaryKey(),
+    number: text("number").notNull().unique(), // BC-2026-00001
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customer.id),
+    quoteId: integer("quote_id").references(() => quote.id),
+    /** standard (stock) | custom (implant CPMH fabriqué pour un patient, Q7) */
+    kind: text("kind").notNull().default("standard"),
+    /** draft | pending | confirmed | preparing | partial | delivered | cancelled */
+    status: text("status").notNull().default("draft"),
+    orderDate: date("order_date").notNull(),
+    expectedDate: date("expected_date"),
+    paymentTerms: text("payment_terms").notNull().default(""),
+    deliveryTerms: text("delivery_terms").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    totalHt: numeric("total_ht", { precision: 14, scale: 2 }).notNull().default("0"),
+    totalTax: numeric("total_tax", { precision: 14, scale: 2 }).notNull().default("0"),
+    totalTtc: numeric("total_ttc", { precision: 14, scale: 2 }).notNull().default("0"),
+    maxDiscount: numeric("max_discount", { precision: 5, scale: 2 }).notNull().default("0"),
+    /** Sur mesure : référence de cas du praticien. Aucune donnée de patient (Q8). */
+    caseRef: text("case_ref").notNull().default(""),
+    depositPct: numeric("deposit_pct", { precision: 5, scale: 2 }),
+    /** none | deposit_pending | deposit_paid | in_production | balance_pending | ready (sur mesure uniquement) */
+    customStage: text("custom_stage").notNull().default("none"),
+    depositPaidAt: date("deposit_paid_at"),
+    depositRef: text("deposit_ref").notNull().default(""),
+    productionStartedAt: date("production_started_at"),
+    productionDoneAt: date("production_done_at"),
+    balancePaidAt: date("balance_paid_at"),
+    balanceRef: text("balance_ref").notNull().default(""),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+    approvedByName: text("approved_by_name"),
+    approvedAt: ts("approved_at"),
+    confirmedAt: ts("confirmed_at"),
+    cancelledAt: ts("cancelled_at"),
+    cancelReason: text("cancel_reason"),
+  },
+  (t) => [index("sales_order_customer").on(t.customerId), index("sales_order_status").on(t.status)],
+);
+
+export const salesOrderLine = pgTable(
+  "sales_order_line",
+  {
+    id: serial("id").primaryKey(),
+    orderId: integer("order_id")
+      .notNull()
+      .references(() => salesOrder.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id),
+    designation: text("designation").notNull(),
+    quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
+    unitPrice: numeric("unit_price", { precision: 14, scale: 4 }).notNull(),
+    discountPct: numeric("discount_pct", { precision: 5, scale: 2 }).notNull().default("0"),
+    taxRate: numeric("tax_rate", { precision: 5, scale: 2 }).notNull(),
+    lineHt: numeric("line_ht", { precision: 14, scale: 2 }).notNull(),
+    deliveredQty: numeric("delivered_qty", { precision: 14, scale: 3 }).notNull().default("0"),
+  },
+  (t) => [index("sales_order_line_order").on(t.orderId)],
+);
+
+/** Réservation : quantité mise de côté sur une ligne de stock précise ; seule la livraison la consomme (SFD 9.3). */
+export const stockReservation = pgTable(
+  "stock_reservation",
+  {
+    id: serial("id").primaryKey(),
+    orderLineId: integer("order_line_id")
+      .notNull()
+      .references(() => salesOrderLine.id, { onDelete: "cascade" }),
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id),
+    balanceId: integer("balance_id")
+      .notNull()
+      .references(() => stockBalance.id),
+    qty: numeric("qty", { precision: 14, scale: 3 }).notNull(),
+  },
+  (t) => [index("stock_reservation_line").on(t.orderLineId)],
+);
+
+/* ------------------------------------------------------------------ */
 /* Journal d'activité (SFD règle 10)                                   */
 /* ------------------------------------------------------------------ */
 

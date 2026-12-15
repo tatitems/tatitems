@@ -30,6 +30,7 @@ export async function quoteFormData() {
     label: `${p.reference} – ${p.designation}${p.isKit ? " (kit)" : ""}`,
     salePrice: p.salePrice == null ? null : Number(p.salePrice),
     taxRate: Number(rate ?? 20),
+    customMade: p.customMade,
   }));
   const taxRates = (await db.select().from(schema.taxRate).where(eq(schema.taxRate.active, true))).map((t) => Number(t.rate));
   return { customers, products, taxRates };

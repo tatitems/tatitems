@@ -8,6 +8,8 @@ import { PageHeader } from "@/components/page-header";
 import { can, requirePermission } from "@/lib/authz";
 import { formatDateTime } from "@/lib/format";
 import { formatMoney } from "@/lib/purchase";
+import { QUOTE_STATUS, type QuoteStatus } from "@/lib/quote";
+import { SO_STATUS, type SoStatus } from "@/lib/sales-order";
 import { saveCustomer, setCustomerActive } from "../actions";
 import { CustomerForm, loadCustomerLists } from "../customer-form";
 
@@ -26,6 +28,12 @@ export default async function CustomerPage({ params }: PageProps<"/crm/clients/[
   if (!row) notFound();
   const { c } = row;
   const discount = c.discountPct != null ? Number(c.discountPct) : Number(row.catDiscount ?? 0);
+  const commercial = can(me, "sales", "view")
+    ? [
+        ...(await db.select().from(schema.quote).where(eq(schema.quote.customerId, id)).orderBy(desc(schema.quote.id)).limit(10)).map((x) => ({ href: "/ventes/devis/" + x.id, number: x.number + (x.version > 1 ? " v" + x.version : ""), kind: "Devis", ttc: x.totalTtc, label: QUOTE_STATUS[x.status as QuoteStatus]?.label ?? x.status, at: x.createdAt })),
+        ...(await db.select().from(schema.salesOrder).where(eq(schema.salesOrder.customerId, id)).orderBy(desc(schema.salesOrder.id)).limit(10)).map((x) => ({ href: "/ventes/commandes/" + x.id, number: x.number, kind: "Commande", ttc: x.totalTtc, label: SO_STATUS[x.status as SoStatus]?.label ?? x.status, at: x.createdAt })),
+      ].sort((a, b) => b.at.getTime() - a.at.getTime())
+    : [];
   const history = await db
     .select()
     .from(schema.auditLog)
@@ -69,7 +77,23 @@ export default async function CustomerPage({ params }: PageProps<"/crm/clients/[
           </dl>
           <section className="card p-5">
             <h2 className="mb-2 font-medium">Devis, commandes et factures</h2>
-            <p className="text-sm text-text-3">L&apos;historique commercial du client apparaîtra ici avec les devis (étape suivante).</p>
+            {commercial.length === 0 ? (
+              <p className="text-sm text-text-3">Aucun devis ni commande pour l&apos;instant.</p>
+            ) : (
+              <ul className="divide-y divide-line text-sm">
+                {commercial.map((r) => (
+                  <li key={r.href} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <Link href={r.href} className="font-mono hover:text-accent">
+                      {r.number}
+                    </Link>
+                    <span className="text-text-2">
+                      {r.kind} · {formatMoney(r.ttc, "MAD")}
+                    </span>
+                    <span className="badge">{r.label}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
           {edit && (
             <section className="card p-5">

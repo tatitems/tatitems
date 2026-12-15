@@ -4,11 +4,12 @@ import { ActionForm, Field, TextAreaField } from "@/components/action-form";
 import { formatMoney } from "@/lib/purchase";
 import { creditAlert, lineHt, maxDiscountOf, quoteTotals } from "@/lib/quote";
 import { saveQuote } from "./actions";
+import { saveOrder } from "../commandes/actions";
 
 export type CustomerOpt = { id: string; label: string; discount: number; paymentTerms: string; creditLimit: number | null };
-export type ProductOpt = { id: string; label: string; salePrice: number | null; taxRate: number };
+export type ProductOpt = { id: string; label: string; salePrice: number | null; taxRate: number; customMade: boolean };
 export type Line = { key: string; productId: string; quantity: string; unitPrice: string; discountPct: string; taxRate: string };
-export type QuoteValues = { customerId: string; quoteDate: string; validUntil: string; paymentTerms: string; deliveryTerms: string; notes: string; lines: Line[] };
+export type QuoteValues = { customerId: string; quoteDate: string; validUntil: string; paymentTerms: string; deliveryTerms: string; notes: string; lines: Line[]; kind?: string; caseRef?: string; depositPct?: string };
 
 const n = (v: string) => {
   const x = Number(v.replace(/\s/g, "").replace(",", "."));
@@ -24,6 +25,7 @@ export function QuoteForm({
   products,
   taxRates,
   maxDiscountLimit,
+  mode = "quote",
 }: {
   id: number | null;
   initial: QuoteValues;
@@ -31,11 +33,16 @@ export function QuoteForm({
   products: ProductOpt[];
   taxRates: number[];
   maxDiscountLimit: number;
+  /** quote : devis ; order : commande client (standard ou sur mesure). */
+  mode?: "quote" | "order";
 }) {
+  const order = mode === "order";
+  const [kind, setKind] = useState(initial.kind ?? "standard");
   const [customerId, setCustomerId] = useState(initial.customerId);
   const [paymentTerms, setPaymentTerms] = useState(initial.paymentTerms);
   const [lines, setLines] = useState<Line[]>(initial.lines.length ? initial.lines : [blank()]);
   const customer = customers.find((c) => c.id === customerId);
+  const choices = useMemo(() => (order ? products.filter((p) => p.customMade === (kind === "custom")) : products), [order, kind, products]);
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const taxChoices = [...new Set([0, 20, ...taxRates])].sort((a, b) => b - a);
 
@@ -52,7 +59,7 @@ export function QuoteForm({
   const payload = JSON.stringify(lines.filter((l) => l.productId || l.unitPrice).map(({ productId, quantity, unitPrice, discountPct, taxRate }) => ({ productId, quantity, unitPrice, discountPct, taxRate })));
 
   return (
-    <ActionForm action={saveQuote.bind(null, id)} submitLabel={id ? "Enregistrer le devis" : "Créer le devis (brouillon)"}>
+    <ActionForm action={order ? saveOrder.bind(null, id) : saveQuote.bind(null, id)} submitLabel={order ? (id ? "Enregistrer la commande" : "Créer la commande (brouillon)") : id ? "Enregistrer le devis" : "Créer le devis (brouillon)"}>
       <input type="hidden" name="lines" value={payload} />
       <section className="card grid gap-4 p-6 sm:grid-cols-2 xl:grid-cols-3">
         <label className="field sm:col-span-2 xl:col-span-1">
@@ -77,8 +84,31 @@ export function QuoteForm({
           </select>
           {customer && <small className="text-xs text-text-3">Remise du client : {customer.discount} %.</small>}
         </label>
-        <Field name="quoteDate" label="Date du devis" type="date" defaultValue={initial.quoteDate} required />
-        <Field name="validUntil" label="Valable jusqu'au" type="date" defaultValue={initial.validUntil} required />
+        {order ? (
+          <>
+            <Field name="orderDate" label="Date de commande" type="date" defaultValue={initial.quoteDate} required />
+            <Field name="expectedDate" label="Livraison souhaitée" type="date" defaultValue={initial.validUntil} />
+            <label className="field">
+              <span>Type de commande</span>
+              <select name="kind" className="input" value={kind} onChange={(e) => { setKind(e.target.value); setLines([blank(String(customer?.discount ?? 0))]); }} disabled={id !== null}>
+                <option value="standard">Produits en stock</option>
+                <option value="custom">Implant sur mesure (CPMH)</option>
+              </select>
+              {id !== null && <input type="hidden" name="kind" value={kind} />}
+            </label>
+            {kind === "custom" && (
+              <>
+                <Field name="caseRef" label="Référence de cas du praticien" defaultValue={initial.caseRef} maxLength={80} hint="Aucune donnée de patient." />
+                <Field name="depositPct" label="Acompte (%)" defaultValue={initial.depositPct} inputMode="decimal" />
+              </>
+            )}
+          </>
+        ) : (
+          <>
+            <Field name="quoteDate" label="Date du devis" type="date" defaultValue={initial.quoteDate} required />
+            <Field name="validUntil" label="Valable jusqu'au" type="date" defaultValue={initial.validUntil} required />
+          </>
+        )}
         <label className="field sm:col-span-2">
           <span>Conditions de paiement</span>
           <input name="paymentTerms" className="input" value={paymentTerms} onChange={(e) => setPaymentTerms(e.target.value)} maxLength={300} />
@@ -105,7 +135,7 @@ export function QuoteForm({
                 <td>
                   <select className="input" aria-label={`Produit ligne ${i + 1}`} value={l.productId} onChange={(e) => pick(l.key, e.target.value)}>
                     <option value="">— Choisir —</option>
-                    {products.map((p) => (
+                    {choices.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.label}
                       </option>
@@ -148,7 +178,7 @@ export function QuoteForm({
 
       <section className="mt-2 grid gap-6 lg:grid-cols-2">
         <div className="card p-6">
-          <TextAreaField name="notes" label="Notes (imprimées sur le devis)" defaultValue={initial.notes} rows={3} maxLength={3000} />
+          <TextAreaField name="notes" label="Notes (imprimées sur le document)" defaultValue={initial.notes} rows={3} maxLength={3000} />
         </div>
         <dl className="card grid grid-cols-[1fr_auto] gap-x-6 gap-y-2 p-6 text-sm">
           <dt className="text-text-2">Total HT</dt>

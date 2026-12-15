@@ -1,8 +1,9 @@
 import "server-only";
-import { and, eq, isNull, sql, sum } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql, sum } from "drizzle-orm";
 import type { Tx } from "@/db";
 import * as schema from "@/db/schema";
 import { nextDocumentNumber } from "@/lib/numbering";
+import { planReservation } from "@/lib/sales-order";
 import { fmtQty, MOVEMENT_TYPES, weightedAverage, type MovementType } from "@/lib/stock-types";
 
 /**
@@ -314,4 +315,58 @@ export async function startInventory(tx: Tx, me: { id: string; name: string }, w
     );
   }
   return inv;
+}
+
+/**
+ * Réserve le stock d'une commande client (SFD 9.3) : chaque produit, kits décomposés en composants, sur des lignes
+ * de stock vendables (hors Quarantaine, lots bloqués ou expirés), péremption la plus proche d'abord.
+ * Les produits sur mesure n'ont pas de stock. Lève une StockError listant les manques.
+ */
+export async function reserveOrder(tx: Tx, orderId: number) {
+  const lines = await tx.select().from(schema.salesOrderLine).where(eq(schema.salesOrderLine.orderId, orderId));
+  const products = await tx.select().from(schema.product).where(inArray(schema.product.id, lines.map((l) => l.productId)));
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const comps = await tx.select().from(schema.kitComponent).where(inArray(schema.kitComponent.kitId, products.filter((p) => p.isKit).map((p) => p.id).concat("")));
+  const need: { lineId: number; productId: string; qty: number }[] = [];
+  for (const l of lines) {
+    const p = byId.get(l.productId)!;
+    const q = Number(l.quantity) - Number(l.deliveredQty);
+    if (p.customMade || q <= 0) continue;
+    if (p.isKit) for (const c of comps.filter((k) => k.kitId === p.id)) need.push({ lineId: l.id, productId: c.componentId, qty: q * Number(c.quantity) });
+    else need.push({ lineId: l.id, productId: p.id, qty: q });
+  }
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Casablanca" }).format(new Date());
+  const refs = new Map((await tx.select().from(schema.product).where(inArray(schema.product.id, need.map((n) => n.productId).concat("")))).map((p) => [p.id, p.reference]));
+  const shortages: string[] = [];
+  for (const n of need) {
+    const rows = await tx
+      .select({ id: schema.stockBalance.id, qty: schema.stockBalance.qty, reserved: schema.stockBalance.reserved, expiry: schema.stockLot.expiryDate })
+      .from(schema.stockBalance)
+      .innerJoin(schema.warehouse, eq(schema.warehouse.code, schema.stockBalance.warehouse))
+      .leftJoin(schema.stockLot, eq(schema.stockLot.id, schema.stockBalance.lotId))
+      .where(
+        sql`${schema.stockBalance.productId} = ${n.productId} and not ${schema.warehouse.quarantine}
+          and (${schema.stockLot.id} is null or (not ${schema.stockLot.blocked} and (${schema.stockLot.expiryDate} is null or ${schema.stockLot.expiryDate} > ${today})))`,
+      )
+      .for("update", { of: schema.stockBalance });
+    const plan = planReservation(rows.map((r) => ({ id: r.id, free: Number(r.qty) - Number(r.reserved), expiry: r.expiry })), n.qty);
+    if (plan.missing > 0) {
+      shortages.push(`${refs.get(n.productId)} : il manque ${fmtQty(plan.missing)}`);
+      continue;
+    }
+    for (const a of plan.allocations) {
+      await tx.update(schema.stockBalance).set({ reserved: sql`${schema.stockBalance.reserved} + ${a.qty}`, updatedAt: new Date() }).where(eq(schema.stockBalance.id, a.balanceId));
+      await tx.insert(schema.stockReservation).values({ orderLineId: n.lineId, productId: n.productId, balanceId: a.balanceId, qty: String(a.qty) });
+    }
+  }
+  if (shortages.length) throw new StockError(`Stock disponible insuffisant (${shortages.join(" ; ")}).`);
+}
+
+/** Libère toutes les réservations d'une commande (annulation). */
+export async function releaseOrder(tx: Tx, orderId: number) {
+  const lineIds = (await tx.select({ id: schema.salesOrderLine.id }).from(schema.salesOrderLine).where(eq(schema.salesOrderLine.orderId, orderId))).map((l) => l.id);
+  if (!lineIds.length) return;
+  const rows = await tx.select().from(schema.stockReservation).where(inArray(schema.stockReservation.orderLineId, lineIds));
+  for (const r of rows) await tx.update(schema.stockBalance).set({ reserved: sql`${schema.stockBalance.reserved} - ${r.qty}`, updatedAt: new Date() }).where(eq(schema.stockBalance.id, r.balanceId));
+  await tx.delete(schema.stockReservation).where(inArray(schema.stockReservation.orderLineId, lineIds));
 }

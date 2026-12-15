@@ -85,6 +85,13 @@
       "when": 1797345608220,
       "tag": "0011_devis",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797346247391,
+      "tag": "0012_commandes_clients",
+      "breakpoints": true
     }
   ]
 }

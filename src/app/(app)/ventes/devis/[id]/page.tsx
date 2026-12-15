@@ -12,6 +12,7 @@ import { formatMoney } from "@/lib/purchase";
 import { addDays, creditAlert, effectiveStatus, needsDirection, QUOTE_EDITABLE, quoteTotals, type QuoteStatus } from "@/lib/quote";
 import { thresholdValue } from "@/lib/settings";
 import { fmtQty } from "@/lib/stock-types";
+import { orderFromQuote } from "../../commandes/actions";
 import { approveQuote, cancelQuote, duplicateQuote, markQuoteSent, refuseQuote, rejectQuote, reviseQuote, revalidateQuote, submitQuote } from "../actions";
 import { QuoteBadge } from "../quote-badge";
 
@@ -230,6 +231,15 @@ export default async function QuotePage({ params }: PageProps<"/ventes/devis/[id
               <h2 className="mb-1 font-medium">Envoi au client</h2>
               <p className="mb-3 text-xs text-text-3">Imprimez ou enregistrez le devis en PDF, envoyez-le, puis marquez-le envoyé.</p>
               <ActionForm action={markQuoteSent.bind(null, id)} submitLabel="Marquer envoyé">
+                {null}
+              </ActionForm>
+            </section>
+          )}
+          {(status === "approved" || status === "sent") && shown !== "expired" && can(me, "sales", "create") && (
+            <section className="card p-5">
+              <h2 className="mb-1 font-medium">Transformer en commande</h2>
+              <p className="mb-3 text-xs text-text-3">Crée une commande brouillon avec les mêmes lignes ; le devis passe à « Accepté ».</p>
+              <ActionForm action={orderFromQuote.bind(null, id)} submitLabel="Transformer en commande">
                 {null}
               </ActionForm>
             </section>
