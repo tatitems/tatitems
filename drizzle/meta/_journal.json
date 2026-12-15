@@ -29,6 +29,13 @@
       "when": 1797329823745,
       "tag": "0003_stock",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797331131903,
+      "tag": "0004_kits_inventaires",
+      "breakpoints": true
     }
   ]
 }

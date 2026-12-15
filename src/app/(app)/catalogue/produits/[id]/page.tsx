@@ -3,12 +3,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { ActionForm, FieldError } from "@/components/action-form";
+import { ActionForm, Field, FieldError, SelectField } from "@/components/action-form";
 import { PageHeader } from "@/components/page-header";
 import { can, requirePermission } from "@/lib/authz";
 import { formatDateTime } from "@/lib/format";
+import { loadKits } from "@/lib/kits";
 import { formatMad, priceTtc } from "@/lib/pricing";
+import { fmtQty } from "@/lib/stock-types";
 import { deleteProductFile, saveProduct, setProductActive, uploadProductFiles } from "../actions";
+import { removeKitComponent, setKitComponent } from "../kit-actions";
 import { loadProductOptions, ProductForm } from "../product-form";
 
 export const metadata: Metadata = { title: "Produit" };
@@ -39,6 +42,16 @@ export default async function ProductPage({ params }: PageProps<"/catalogue/prod
     .orderBy(desc(schema.auditLog.at))
     .limit(15);
   const photos = files.filter((f) => f.kind === "photo");
+  const [kit] = p.isKit ? await loadKits([id]) : [];
+  const components = p.isKit
+    ? (
+        await db
+          .select({ id: schema.product.id, ref: schema.product.reference, name: schema.product.designation })
+          .from(schema.product)
+          .where(and(eq(schema.product.isKit, false), eq(schema.product.active, true)))
+          .orderBy(asc(schema.product.reference))
+      ).map((c) => ({ value: c.id, label: `${c.ref} – ${c.name}` }))
+    : [];
   const docs = files.filter((f) => f.kind === "document");
 
   return (
@@ -144,6 +157,66 @@ export default async function ProductPage({ params }: PageProps<"/catalogue/prod
           </section>
         </aside>
       </div>
+
+
+      {p.isKit && (
+        <section className="mt-8">
+          <p className="eyebrow mb-3">Composition du kit</p>
+          <div className="card p-5">
+            {kit && kit.items.length > 0 ? (
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Composant</th>
+                    <th className="text-right">Par kit</th>
+                    <th className="text-right">Disponible</th>
+                    {showCosts && <th className="text-right">Coût moyen</th>}
+                    {edit && <th />}
+                  </tr>
+                </thead>
+                <tbody>
+                  {kit.items.map((c) => (
+                    <tr key={c.componentId}>
+                      <td>
+                        <Link href={`/catalogue/produits/${c.componentId}`} className="hover:text-accent">
+                          {c.ref}
+                        </Link>
+                        <span className="block text-xs text-text-3">{c.designation}</span>
+                      </td>
+                      <td className="text-right">
+                        {fmtQty(c.perKit)} {c.unit}
+                      </td>
+                      <td className="text-right text-text-2">{fmtQty(c.available)}</td>
+                      {showCosts && <td className="text-right text-text-2">{formatMad(c.avgCost)}</td>}
+                      {edit && (
+                        <td className="text-right">
+                          <ActionForm action={removeKitComponent.bind(null, id, c.componentId)} submitLabel="Retirer" className="inline">
+                            {null}
+                          </ActionForm>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="text-sm text-text-3">Aucun composant : ajoutez les produits qui forment ce kit.</p>
+            )}
+            {kit && kit.items.length > 0 && (
+              <p className="mt-4 text-sm">
+                Kits complets disponibles : <strong>{fmtQty(kit.available)}</strong>
+                {showCosts && kit.cost != null && <> · Coût du kit (coûts moyens) : {formatMad(kit.cost.toFixed(2))}</>}
+              </p>
+            )}
+            {edit && (
+              <ActionForm action={setKitComponent.bind(null, id)} submitLabel="Ajouter ou mettre à jour" resetOnSuccess className="mt-4 grid items-end gap-3 border-t border-line pt-4 sm:grid-cols-[1fr_140px_auto]">
+                <SelectField name="componentId" label="Composant" options={components} empty="— Choisir —" required />
+                <Field name="quantity" label="Quantité par kit" inputMode="decimal" defaultValue="1" required />
+              </ActionForm>
+            )}
+          </div>
+        </section>
+      )}
 
       <section className="mt-8">
         <p className="eyebrow mb-3">Historique du produit</p>

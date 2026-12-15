@@ -30,6 +30,8 @@ export const MOVEMENT_TYPES = {
   transfer_loc: { label: "Changement d'emplacement", family: "transfer", manual: true },
   quarantine_in: { label: "Mise en Quarantaine", family: "transfer", manual: true, reason: true },
   quarantine_release: { label: "Libération de Quarantaine", family: "transfer", manual: true, reason: true, approval: true },
+  inventory_in: { label: "Écart d'inventaire (+)", family: "in", manual: false },
+  inventory_out: { label: "Écart d'inventaire (−)", family: "out", manual: false },
   reversal: { label: "Contre-mouvement", family: "transfer", manual: false, reason: true },
 } as const satisfies Record<string, MovementTypeDef>;
 
@@ -67,3 +69,9 @@ export function parseQty(v: string): number | null {
 
 export const fmtQty = (v: string | number | null | undefined) =>
   v == null ? "—" : new Intl.NumberFormat("fr-MA", { maximumFractionDigits: 3 }).format(Number(v));
+
+/** Disponible d'un kit (Q9) : nombre de kits complets réalisables avec le disponible de chaque composant. */
+export function kitAvailable(components: { perKit: number; available: number }[]): number {
+  if (!components.length) return 0;
+  return Math.max(0, Math.min(...components.map((c) => (c.perKit > 0 ? Math.floor(c.available / c.perKit + 1e-9) : Infinity))));
+}

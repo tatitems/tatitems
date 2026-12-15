@@ -50,6 +50,7 @@ async function parseMovement(me: CurrentUser, form: FormData, tx: Tx): Promise<M
   const [p] = await tx.select().from(schema.product).where(eq(schema.product.id, s(form, "productId")));
   if (!p) return err("productId", "Choisissez un produit.");
   if (!p.active && def.family === "in") return err("productId", "Produit désactivé : aucune entrée possible.");
+  if (p.isKit) return err("productId", "Un kit n'a pas de stock propre : faites les mouvements sur ses composants.");
 
   const warehouses = await tx.select().from(schema.warehouse);
   const wh = (code: string) => warehouses.find((w) => w.code === code && w.active);

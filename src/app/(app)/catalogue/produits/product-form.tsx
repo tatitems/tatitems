@@ -97,6 +97,7 @@ export function ProductForm({
           <div className="flex flex-col justify-end gap-3 pb-1">
             <CheckField name="expiryManaged" label="Gestion de la péremption" hint="Date d'expiration obligatoire à la réception" defaultChecked={p?.expiryManaged} />
             <CheckField name="customMade" label="Fabriqué sur mesure" hint="Implants CPMH (commande, puis fabrication)" defaultChecked={p?.customMade} />
+            <CheckField name="isKit" label="Kit (pack de produits)" hint="Composants à définir sur la fiche ; pas de stock propre" defaultChecked={p?.isKit} />
           </div>
         </section>
 

@@ -5,7 +5,8 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { and, eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import * as schema from "@/db/schema";
-import { lotForEntry, receiveTransfer, recordMovement, reverseMovement, type MovementInput } from "@/lib/stock-moves";
+import { closeInventory, lotForEntry, receiveTransfer, recordMovement, reverseMovement, startInventory, type MovementInput } from "@/lib/stock-moves";
+import { kitAvailable } from "@/lib/stock-types";
 
 let db: NodePgDatabase<typeof schema>;
 const me = { id: "u1", name: "Testeur" };
@@ -125,5 +126,38 @@ describe("moteur de stock", () => {
   it("numéros de mouvement sans trou", async () => {
     const nums = (await db.select({ n: schema.stockMovement.number }).from(schema.stockMovement)).map((r) => Number(r.n.split("-")[2])).sort((a, b) => a - b);
     expect(nums).toEqual(nums.map((_, i) => i + 1));
+  });
+});
+
+describe("inventaire", () => {
+  it("bloque les mouvements du dépôt pendant le comptage, puis passe les écarts", async () => {
+    await db.insert(schema.documentType).values({ code: "INV", label: "Inventaire", prefix: "INV" });
+    const before = await qty("p1", "B");
+    const inv = await db.transaction((tx) => startInventory(tx, me, "B", ""));
+    expect(inv.number).toMatch(/^INV-\d{4}-00001$/);
+    await expect(db.transaction((tx) => startInventory(tx, me, "B", ""))).rejects.toThrow(/déjà en cours/);
+    await expect(
+      db.transaction((tx) => recordMovement(tx, me, base({ quantity: 1, toWarehouse: "B", unitCost: 100 }), false)),
+    ).rejects.toThrow(/Inventaire .* en cours/);
+    // Les autres dépôts restent libres.
+    await db.transaction((tx) => recordMovement(tx, me, base({ quantity: 1, toWarehouse: "A", unitCost: 100 }), false));
+
+    const lines = await db.select().from(schema.inventoryLine).where(eq(schema.inventoryLine.inventoryId, inv.id));
+    expect(lines.map((l) => Number(l.expected)).reduce((a, b) => a + b, 0)).toBe(before);
+    await expect(db.transaction((tx) => closeInventory(tx, inv.id, me))).rejects.toThrow(/pas encore comptée/);
+    for (const l of lines) await db.update(schema.inventoryLine).set({ counted: String(Number(l.expected) - 1) }).where(eq(schema.inventoryLine.id, l.id));
+    const moves = await db.transaction((tx) => closeInventory(tx, inv.id, me));
+    expect(moves.every((m) => m.type === "inventory_out" && m.status === "validated")).toBe(true);
+    expect(await qty("p1", "B")).toBe(before - lines.length);
+    // Inventaire clos : le dépôt est de nouveau libre.
+    await db.transaction((tx) => recordMovement(tx, me, base({ quantity: 1, toWarehouse: "B", unitCost: 100 }), false));
+  });
+});
+
+describe("kits (Q9)", () => {
+  it("disponible = nombre de kits complets", () => {
+    expect(kitAvailable([{ perKit: 2, available: 7 }, { perKit: 1, available: 10 }])).toBe(3);
+    expect(kitAvailable([{ perKit: 1, available: -2 }])).toBe(0);
+    expect(kitAvailable([])).toBe(0);
   });
 });

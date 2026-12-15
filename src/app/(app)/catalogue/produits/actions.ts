@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
-import { db, schema } from "@/db";
+import { db, schema, type Tx } from "@/db";
 import { assertPermission, type CurrentUser } from "@/lib/authz";
 import { writeAudit } from "@/lib/audit";
 import { failure, fromZod, type ActionState } from "@/lib/action-state";
@@ -54,11 +54,13 @@ const productInput = z
     tracking: z.enum(["none", "lot", "serial"]),
     expiryManaged: z.boolean(),
     customMade: z.boolean(),
+    isKit: z.boolean(),
     regNumber: z.string().trim().max(80),
     regDate: z.union([z.literal(""), z.iso.date("Date invalide.")]).transform((v) => (v === "" ? null : v)),
   })
   .refine((p) => p.maxStock == null || Number(p.maxStock) >= Number(p.minStock), { path: ["maxStock"], message: "Le stock maximum doit dépasser le minimum." })
-  .refine((p) => !p.expiryManaged || p.tracking !== "none", { path: ["expiryManaged"], message: "La péremption se suit par lot ou par numéro de série." });
+  .refine((p) => !p.expiryManaged || p.tracking !== "none", { path: ["expiryManaged"], message: "La péremption se suit par lot ou par numéro de série." })
+  .refine((p) => !p.isKit || p.tracking === "none", { path: ["tracking"], message: "Un kit n'a pas de suivi propre : ses composants sont suivis." });
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "");
 
@@ -82,9 +84,23 @@ function parse(form: FormData) {
     tracking: str(form, "tracking") || "none",
     expiryManaged: form.get("expiryManaged") === "on",
     customMade: form.get("customMade") === "on",
+    isKit: form.get("isKit") === "on",
     regNumber: str(form, "regNumber"),
     regDate: str(form, "regDate"),
   });
+}
+
+/** Un produit ne devient kit que sans stock ni rôle de composant ; il cesse d'être kit une fois vidé de ses composants. */
+async function checkKitSwitch(tx: Tx, id: string, toKit: boolean) {
+  if (toKit) {
+    const [st] = await tx.select({ id: schema.stockBalance.id }).from(schema.stockBalance).where(and(eq(schema.stockBalance.productId, id), ne(schema.stockBalance.qty, "0"))).limit(1);
+    if (st) throw new Error("Ce produit a du stock : il ne peut pas devenir un kit (un kit n'a pas de stock propre).");
+    const [c] = await tx.select({ k: schema.kitComponent.kitId }).from(schema.kitComponent).where(eq(schema.kitComponent.componentId, id)).limit(1);
+    if (c) throw new Error("Ce produit est composant d'un kit : il ne peut pas être lui-même un kit.");
+  } else {
+    const [c] = await tx.select({ k: schema.kitComponent.kitId }).from(schema.kitComponent).where(eq(schema.kitComponent.kitId, id)).limit(1);
+    if (c) throw new Error("Retirez d'abord les composants du kit.");
+  }
 }
 
 const canCosts = (me: CurrentUser) => me.permissions.has("special:costs");
@@ -112,6 +128,7 @@ export async function saveProduct(id: string | null, _: ActionState, form: FormD
       if (id) {
         const [before] = await tx.select().from(schema.product).where(eq(schema.product.id, id));
         if (!before) throw new Error("Produit introuvable.");
+        if (data.isKit !== before.isKit) await checkKitSwitch(tx, id, data.isKit);
         await tx.update(schema.product).set({ ...values, updatedAt: new Date() }).where(eq(schema.product.id, id));
         if (!same(before.salePrice, data.salePrice)) {
           await tx.insert(schema.productPriceHistory).values({ productId: id, kind: "sale", oldPrice: before.salePrice, newPrice: data.salePrice, userName: me.name });

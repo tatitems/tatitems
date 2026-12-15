@@ -60,6 +60,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/catalog
       purchasePrice: schema.product.purchasePrice,
       rate: schema.taxRate.rate,
       tracking: schema.product.tracking,
+      isKit: schema.product.isKit,
       active: schema.product.active,
     })
     .from(schema.product)
@@ -163,7 +164,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/catalog
                 <td className="whitespace-nowrap text-right">{formatMad(r.salePrice)}</td>
                 <td className="whitespace-nowrap text-right text-text-2">{formatMad(priceTtc(r.salePrice, r.rate))}</td>
                 {showCosts && <td className="whitespace-nowrap text-right text-text-2">{formatMad(r.purchasePrice)}</td>}
-                <td className="text-text-2">{r.tracking === "lot" ? "Lot" : r.tracking === "serial" ? "Série" : "—"}</td>
+                <td className="text-text-2">{r.isKit ? "Kit" : r.tracking === "lot" ? "Lot" : r.tracking === "serial" ? "Série" : "—"}</td>
               </tr>
             ))}
           </tbody>

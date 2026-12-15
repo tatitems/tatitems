@@ -297,6 +297,8 @@ export const product = pgTable(
     /** none | lot | serial (SFD 5.5) */
     tracking: text("tracking").notNull().default("none"),
     expiryManaged: boolean("expiry_managed").notNull().default(false),
+    /** Kit (Q9) : pack défini par ses composants, sans stock propre. */
+    isKit: boolean("is_kit").notNull().default(false),
     customMade: boolean("custom_made").notNull().default(false),
     regNumber: text("reg_number").notNull().default(""),
     regDate: date("reg_date"),
@@ -497,6 +499,62 @@ export const stockMovement = pgTable(
     index("stock_movement_status").on(t.status),
     index("stock_movement_at").on(t.at),
   ],
+);
+
+/** Composition d'un kit (Q9) : le kit n'a pas de stock propre, ses composants si. */
+export const kitComponent = pgTable(
+  "kit_component",
+  {
+    kitId: text("kit_id")
+      .notNull()
+      .references(() => product.id, { onDelete: "cascade" }),
+    componentId: text("component_id")
+      .notNull()
+      .references(() => product.id),
+    quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.kitId, t.componentId] })],
+);
+
+/** Inventaire physique d'un dépôt (SFD 5.1) : mouvements du dépôt bloqués pendant le comptage (SFD 6). */
+export const inventory = pgTable(
+  "inventory",
+  {
+    id: serial("id").primaryKey(),
+    number: text("number").notNull().unique(), // INV-2026-00001
+    warehouse: text("warehouse")
+      .notNull()
+      .references(() => warehouse.code),
+    status: text("status").notNull(), // counting | validated | cancelled
+    note: text("note").notNull().default(""),
+    startedAt: ts("started_at").notNull().defaultNow(),
+    startedBy: text("started_by").references(() => user.id, { onDelete: "set null" }),
+    startedByName: text("started_by_name").notNull(),
+    closedAt: ts("closed_at"),
+    closedByName: text("closed_by_name"),
+  },
+  (t) => [index("inventory_status").on(t.status, t.warehouse)],
+);
+
+export const inventoryLine = pgTable(
+  "inventory_line",
+  {
+    id: serial("id").primaryKey(),
+    inventoryId: integer("inventory_id")
+      .notNull()
+      .references(() => inventory.id, { onDelete: "cascade" }),
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id),
+    location: text("location").notNull().default(""),
+    lotId: integer("lot_id").references(() => stockLot.id),
+    /** Quantité en stock au lancement de l'inventaire. */
+    expected: numeric("expected", { precision: 14, scale: 3 }).notNull(),
+    counted: numeric("counted", { precision: 14, scale: 3 }),
+    countedByName: text("counted_by_name"),
+    countedAt: ts("counted_at"),
+  },
+  (t) => [unique("inventory_line_key").on(t.inventoryId, t.productId, t.location, t.lotId).nullsNotDistinct()],
 );
 
 /* ------------------------------------------------------------------ */

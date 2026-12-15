@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, sql, sum } from "drizzle-orm";
+import { and, eq, isNull, sql, sum } from "drizzle-orm";
 import type { Tx } from "@/db";
 import * as schema from "@/db/schema";
 import { nextDocumentNumber } from "@/lib/numbering";
@@ -54,6 +54,23 @@ async function addToBalance(
   return qty;
 }
 
+/**
+ * Pendant un inventaire, les mouvements du dépôt sont bloqués (SFD 6) : le comptage porte sur un stock figé.
+ * Seuls les écarts d'inventaire eux-mêmes passent.
+ */
+async function assertNoInventory(tx: Tx, warehouses: (string | null)[], type: string) {
+  if (type === "inventory_in" || type === "inventory_out") return;
+  for (const w of warehouses) {
+    if (!w) continue;
+    const [inv] = await tx
+      .select({ number: schema.inventory.number, name: schema.warehouse.name })
+      .from(schema.inventory)
+      .innerJoin(schema.warehouse, eq(schema.warehouse.code, schema.inventory.warehouse))
+      .where(and(eq(schema.inventory.warehouse, w), eq(schema.inventory.status, "counting")));
+    if (inv) throw new StockError(`Inventaire ${inv.number} en cours dans le dépôt « ${inv.name} » : ses mouvements sont bloqués jusqu'à sa validation ou son annulation.`);
+  }
+}
+
 /** Quantité totale possédée (tous dépôts, transit compris) : base du coût moyen pondéré. */
 async function ownedQty(tx: Tx, productId: string) {
   const [b] = await tx.select({ q: sum(schema.stockBalance.qty) }).from(schema.stockBalance).where(eq(schema.stockBalance.productId, productId));
@@ -69,6 +86,7 @@ async function ownedQty(tx: Tx, productId: string) {
  * Transfert entre dépôts : la sortie se fait à l'envoi (statut in_transit), l'entrée à la réception.
  */
 export async function applyMovement(tx: Tx, mv: Movement, by: { id: string; name: string } | null) {
+  await assertNoInventory(tx, [mv.fromWarehouse, mv.type === "transfer_wh" ? null : mv.toWarehouse], mv.type);
   const q = Number(mv.quantity);
   // Verrou sur le produit : deux mouvements simultanés du même produit passent l'un après l'autre.
   const [p] = await tx.select().from(schema.product).where(eq(schema.product.id, mv.productId)).for("update");
@@ -106,6 +124,7 @@ export async function applyMovement(tx: Tx, mv: Movement, by: { id: string; name
 /** Réception d'un transfert entre dépôts. */
 export async function receiveTransfer(tx: Tx, mv: Movement) {
   if (mv.status !== "in_transit" || !mv.toWarehouse) throw new StockError("Ce mouvement n'est pas en transit.");
+  await assertNoInventory(tx, [mv.toWarehouse], mv.type);
   await addToBalance(tx, { productId: mv.productId, warehouse: mv.toWarehouse, location: mv.toLocation, lotId: mv.lotId }, Number(mv.quantity), false);
   const [done] = await tx.update(schema.stockMovement).set({ status: "validated", receivedAt: new Date() }).where(eq(schema.stockMovement.id, mv.id)).returning();
   return done;
@@ -217,4 +236,82 @@ export async function lotForEntry(
     .values({ productId: p.id, number, kind: p.tracking === "serial" ? "serial" : "lot", expiryDate: dates.expiryDate, mfgDate: dates.mfgDate, receivedDate: today })
     .returning();
   return lot.id;
+}
+
+/**
+ * Validation d'un inventaire : chaque écart entre le compté et le stock du système devient un mouvement
+ * « écart d'inventaire » (+ ou −), validé par le responsable qui clôt l'inventaire.
+ */
+export async function closeInventory(tx: Tx, inventoryId: number, me: { id: string; name: string }) {
+  const [inv] = await tx.select().from(schema.inventory).where(eq(schema.inventory.id, inventoryId)).for("update");
+  if (!inv) throw new StockError("Inventaire introuvable.");
+  if (inv.status !== "counting") throw new StockError("Cet inventaire est déjà clos.");
+  const lines = await tx.select().from(schema.inventoryLine).where(eq(schema.inventoryLine.inventoryId, inventoryId));
+  const missing = lines.filter((l) => l.counted == null).length;
+  if (missing) throw new StockError(`${missing} ligne(s) pas encore comptée(s). Saisissez 0 pour un article absent.`);
+
+  const moves: Movement[] = [];
+  for (const l of lines) {
+    const [b] = await tx
+      .select({ qty: schema.stockBalance.qty })
+      .from(schema.stockBalance)
+      .where(
+        and(
+          eq(schema.stockBalance.productId, l.productId),
+          eq(schema.stockBalance.warehouse, inv.warehouse),
+          eq(schema.stockBalance.location, l.location),
+          l.lotId == null ? isNull(schema.stockBalance.lotId) : eq(schema.stockBalance.lotId, l.lotId),
+        ),
+      );
+    const diff = Math.round((Number(l.counted) - Number(b?.qty ?? 0)) * 1000) / 1000;
+    if (diff === 0) continue;
+    const gain = diff > 0;
+    moves.push(
+      await recordMovement(
+        tx,
+        me,
+        {
+          type: gain ? "inventory_in" : "inventory_out",
+          productId: l.productId,
+          quantity: Math.abs(diff),
+          lotId: l.lotId,
+          fromWarehouse: gain ? null : inv.warehouse,
+          fromLocation: gain ? "" : l.location,
+          toWarehouse: gain ? inv.warehouse : null,
+          toLocation: gain ? l.location : "",
+          unitCost: null,
+          docRef: inv.number,
+          reason: "Écart constaté à l'inventaire",
+          comment: "",
+          allowNegative: false,
+        },
+        true,
+      ),
+    );
+  }
+  await tx.update(schema.inventory).set({ status: "validated", closedAt: new Date(), closedByName: me.name }).where(eq(schema.inventory.id, inventoryId));
+  return moves;
+}
+
+/** Lancement d'un inventaire : photo du stock du dépôt, une ligne par produit, emplacement et lot. */
+export async function startInventory(tx: Tx, me: { id: string; name: string }, warehouse: string, note: string) {
+  const [open] = await tx
+    .select({ number: schema.inventory.number })
+    .from(schema.inventory)
+    .where(and(eq(schema.inventory.warehouse, warehouse), eq(schema.inventory.status, "counting")));
+  if (open) throw new StockError(`L'inventaire ${open.number} est déjà en cours dans ce dépôt.`);
+  const [inv] = await tx
+    .insert(schema.inventory)
+    .values({ number: await nextDocumentNumber(tx, "INV", moroccoYear()), warehouse, status: "counting", note, startedBy: me.id, startedByName: me.name })
+    .returning();
+  const balances = await tx
+    .select()
+    .from(schema.stockBalance)
+    .where(and(eq(schema.stockBalance.warehouse, warehouse), sql`${schema.stockBalance.qty} <> 0`));
+  if (balances.length) {
+    await tx.insert(schema.inventoryLine).values(
+      balances.map((b) => ({ inventoryId: inv.id, productId: b.productId, location: b.location, lotId: b.lotId, expected: b.qty })),
+    );
+  }
+  return inv;
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { PageHeader } from "@/components/page-header";
 import { can, requirePermission } from "@/lib/authz";
@@ -18,7 +18,7 @@ export default async function NewMovementPage({ searchParams }: PageProps<"/stoc
   const products = await db
     .select({ id: schema.product.id, ref: schema.product.reference, name: schema.product.designation })
     .from(schema.product)
-    .where(eq(schema.product.active, true))
+    .where(and(eq(schema.product.active, true), eq(schema.product.isKit, false)))
     .orderBy(asc(schema.product.reference));
   const warehouses = await db.select().from(schema.warehouse).where(eq(schema.warehouse.active, true)).orderBy(asc(schema.warehouse.name));
 

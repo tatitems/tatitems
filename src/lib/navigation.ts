@@ -20,7 +20,7 @@ export const NAVIGATION: NavSection[] = [
     items: [
       { label: "État du stock", href: "/stock", module: "stock", phase: 2, ready: true },
       { label: "Mouvements", href: "/stock/mouvements", module: "stock", phase: 2, ready: true },
-      { label: "Inventaires", href: "/stock/inventaires", module: "stock", phase: 2 },
+      { label: "Inventaires", href: "/stock/inventaires", module: "stock", phase: 2, ready: true },
       { label: "Lots et séries", href: "/stock/lots", module: "stock", phase: 2, ready: true },
       { label: "Quarantaine", href: "/stock/quarantaine", module: "stock", phase: 2, ready: true },
     ],

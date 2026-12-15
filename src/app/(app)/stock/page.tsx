@@ -5,6 +5,7 @@ import { db, schema } from "@/db";
 import { PageHeader } from "@/components/page-header";
 import { can, requirePermission } from "@/lib/authz";
 import { formatMad } from "@/lib/pricing";
+import { loadKits } from "@/lib/kits";
 import { todayMorocco } from "@/lib/lots";
 import { expiryAlertDays } from "@/lib/settings";
 import { fmtQty } from "@/lib/stock-types";
@@ -37,7 +38,7 @@ export default async function StockPage({ searchParams }: PageProps<"/stock">) {
   }), 0)`;
   const available = sql`(${physical} - ${reserved})`;
 
-  const where: SQL[] = [eq(schema.product.active, true)];
+  const where: SQL[] = [eq(schema.product.active, true), eq(schema.product.isKit, false)];
   if (cat) where.push(inArray(schema.product.categoryId, [cat, ...cats.filter((c) => c.parentId === cat).map((c) => c.id)]));
   if (q) {
     const like = `%${q}%`;
@@ -97,6 +98,7 @@ export default async function StockPage({ searchParams }: PageProps<"/stock">) {
     .from(schema.stockLot)
     .innerJoin(b, eq(b.lotId, schema.stockLot.id))
     .where(and(sql`${b.qty} > 0`, sql`${schema.stockLot.expiryDate} <= ${limit}`));
+  const kits = page === 1 && !depot ? (await loadKits()).filter((k) => k.active && (!q || `${k.reference} ${k.designation}`.toLowerCase().includes(q.toLowerCase()))) : [];
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const link = (p: number) =>
     `/stock?${new URLSearchParams({ ...(q && { q }), ...(cat && { categorie: String(cat) }), ...(depot && { depot }), ...(vue !== "stock" && { vue }), page: String(p) })}`;
@@ -255,6 +257,47 @@ export default async function StockPage({ searchParams }: PageProps<"/stock">) {
           )}
         </span>
       </div>
+      {kits.length > 0 && (
+        <section className="mt-8">
+          <p className="eyebrow mb-3">Kits (disponible calculé à partir des composants)</p>
+          <div className="card overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Référence</th>
+                  <th>Désignation</th>
+                  <th>Composants</th>
+                  <th className="text-right">Kits disponibles</th>
+                  {showCosts && <th className="text-right">Coût du kit</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {kits.map((k) => (
+                  <tr key={k.id}>
+                    <td className="whitespace-nowrap font-mono text-sm">
+                      <Link href={`/catalogue/produits/${k.id}`} className="hover:text-accent">
+                        {k.reference}
+                      </Link>
+                    </td>
+                    <td>{k.designation}</td>
+                    <td className="text-sm text-text-2">
+                      {k.items.length === 0
+                        ? "Composition à définir"
+                        : k.items.map((c) => (
+                            <span key={c.componentId} className="block">
+                              {fmtQty(c.perKit)} × {c.ref} <span className="text-text-3">({fmtQty(c.available)} dispo.)</span>
+                            </span>
+                          ))}
+                    </td>
+                    <td className="text-right font-medium">{fmtQty(k.available)}</td>
+                    {showCosts && <td className="whitespace-nowrap text-right text-text-2">{k.cost == null ? "—" : formatMad(k.cost.toFixed(2))}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </>
   );
 }

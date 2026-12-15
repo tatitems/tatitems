@@ -70,6 +70,7 @@ await db.transaction(async (tx) => {
       { code: "BCF", label: "Commande fournisseur", prefix: "BCF" },
       { code: "REC", label: "Reçu de paiement", prefix: "REC" },
       { code: "MVT", label: "Mouvement de stock", prefix: "MVT" },
+      { code: "INV", label: "Inventaire", prefix: "INV" },
     ])
     .onConflictDoNothing();
 
