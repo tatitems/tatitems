@@ -284,6 +284,8 @@ export const product = pgTable(
       .references(() => unit.code),
     /** Dernier coût d'acquisition en MAD, frais d'approche inclus. Masqué sans le droit « coûts ». */
     purchasePrice: numeric("purchase_price", { precision: 14, scale: 4 }),
+    /** Coût moyen unitaire pondéré (Q3), recalculé à chaque entrée valorisée. */
+    avgCost: numeric("avg_cost", { precision: 14, scale: 4 }),
     salePrice: numeric("sale_price", { precision: 14, scale: 2 }).notNull().default("0"),
     taxRateId: text("tax_rate_id")
       .notNull()
@@ -401,6 +403,100 @@ export const supplierFile = pgTable(
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
   },
   (t) => [index("supplier_file_supplier").on(t.supplierId)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Stock et mouvements (SFD modules 03 et 04)                          */
+/* ------------------------------------------------------------------ */
+
+/** Lot ou numéro de série d'un produit suivi (SFD 5.5). */
+export const stockLot = pgTable(
+  "stock_lot",
+  {
+    id: serial("id").primaryKey(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id),
+    number: text("number").notNull(),
+    kind: text("kind").notNull(), // lot | serial
+    mfgDate: date("mfg_date"),
+    expiryDate: date("expiry_date"),
+    receivedDate: date("received_date"),
+    supplierId: text("supplier_id").references(() => supplier.id),
+    /** Lot bloqué (rappel fabricant) : ni vente ni livraison. */
+    blocked: boolean("blocked").notNull().default(false),
+    blockReason: text("block_reason").notNull().default(""),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [unique("stock_lot_product_number").on(t.productId, t.number), index("stock_lot_expiry").on(t.expiryDate)],
+);
+
+/**
+ * Quantités par produit, dépôt, emplacement et lot. Ne change QUE par un mouvement (SFD 5.3) :
+ * seules les fonctions de lib/stock-moves.ts écrivent dans cette table.
+ */
+export const stockBalance = pgTable(
+  "stock_balance",
+  {
+    id: serial("id").primaryKey(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id),
+    warehouse: text("warehouse")
+      .notNull()
+      .references(() => warehouse.code),
+    location: text("location").notNull().default(""),
+    lotId: integer("lot_id").references(() => stockLot.id),
+    qty: numeric("qty", { precision: 14, scale: 3 }).notNull().default("0"),
+    reserved: numeric("reserved", { precision: 14, scale: 3 }).notNull().default("0"),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("stock_balance_key").on(t.productId, t.warehouse, t.location, t.lotId).nullsNotDistinct(),
+    index("stock_balance_warehouse").on(t.warehouse),
+  ],
+);
+
+/** Mouvement de stock historisé (SFD 6). Jamais supprimé : on crée un contre-mouvement. */
+export const stockMovement = pgTable(
+  "stock_movement",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    number: text("number").notNull().unique(), // MVT-2026-00001
+    type: text("type").notNull(), // voir lib/stock-types.ts
+    /** pending : attend la validation d'un responsable ; in_transit : transfert envoyé, pas encore reçu. */
+    status: text("status").notNull(), // pending | validated | in_transit | rejected
+    at: ts("at").notNull().defaultNow(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id),
+    lotId: integer("lot_id").references(() => stockLot.id),
+    quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
+    fromWarehouse: text("from_warehouse").references(() => warehouse.code),
+    fromLocation: text("from_location").notNull().default(""),
+    toWarehouse: text("to_warehouse").references(() => warehouse.code),
+    toLocation: text("to_location").notNull().default(""),
+    /** Coût unitaire au moment du mouvement (MAD). */
+    unitCost: numeric("unit_cost", { precision: 14, scale: 4 }),
+    docRef: text("doc_ref").notNull().default(""),
+    reason: text("reason").notNull().default(""),
+    comment: text("comment").notNull().default(""),
+    allowNegative: boolean("allow_negative").notNull().default(false),
+    reversalOf: integer("reversal_of"),
+    reversedBy: integer("reversed_by"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull(),
+    approvedBy: text("approved_by").references(() => user.id, { onDelete: "set null" }),
+    approvedByName: text("approved_by_name"),
+    approvedAt: ts("approved_at"),
+    receivedAt: ts("received_at"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("stock_movement_product").on(t.productId, t.at),
+    index("stock_movement_status").on(t.status),
+    index("stock_movement_at").on(t.at),
+  ],
 );
 
 /* ------------------------------------------------------------------ */

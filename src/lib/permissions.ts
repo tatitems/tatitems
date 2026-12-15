@@ -29,11 +29,15 @@ export const ACTIONS = [
 ] as const;
 
 /** Droit transversal : voir prix d'achat, coûts de revient et marges (SFD 13). */
-export const SPECIAL = [{ id: "costs", label: "Voir les prix d'achat et les marges" }] as const;
+export const SPECIAL = [
+  { id: "costs", label: "Voir les prix d'achat et les marges" },
+  /** SFD 5.3 : le stock ne devient négatif que sur autorisation explicite d'un administrateur. */
+  { id: "negative_stock", label: "Autoriser un stock négatif" },
+] as const;
 
 export type ModuleId = (typeof MODULES)[number]["id"];
 export type ActionId = (typeof ACTIONS)[number]["id"];
-export type Permission = `${ModuleId}:${ActionId}` | "special:costs";
+export type Permission = `${ModuleId}:${ActionId}` | `special:${(typeof SPECIAL)[number]["id"]}`;
 
 export const ALL_ACTIONS = ACTIONS.map((a) => a.id) as ActionId[];
 
@@ -57,7 +61,7 @@ export const DEFAULT_ROLES: RoleSeed[] = [
     id: "admin",
     name: "Administrateur",
     description: "Accès complet, comptes, paramètres, permissions, tous les rapports.",
-    permissions: [...MODULES.flatMap((m) => all(m.id)), "special:costs"],
+    permissions: [...MODULES.flatMap((m) => all(m.id)), ...SPECIAL.map((s) => `special:${s.id}` as const)],
   },
   {
     id: "direction",

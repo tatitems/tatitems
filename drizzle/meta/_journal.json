@@ -22,6 +22,13 @@
       "when": 1797328301767,
       "tag": "0002_fournisseurs",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797329823745,
+      "tag": "0003_stock",
+      "breakpoints": true
     }
   ]
 }

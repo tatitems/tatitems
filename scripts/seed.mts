@@ -6,7 +6,7 @@ import { hashPassword } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { createDatabase } from "../src/db/connect";
 import * as s from "../src/db/schema";
-import { DEFAULT_ROLES } from "../src/lib/permissions";
+import { DEFAULT_ROLES, SPECIAL } from "../src/lib/permissions";
 
 const db = createDatabase();
 
@@ -27,6 +27,12 @@ await db.transaction(async (tx) => {
       );
     }
   }
+
+  // L'administrateur a accès à tout : droits spéciaux ajoutés depuis sa création compris.
+  await tx
+    .insert(s.rolePermission)
+    .values(SPECIAL.map((sp) => ({ roleId: "admin", module: "special", action: sp.id })))
+    .onConflictDoNothing();
 
   await tx.insert(s.companySettings).values({ id: 1 }).onConflictDoNothing();
 
@@ -63,6 +69,7 @@ await db.transaction(async (tx) => {
       { code: "PRO", label: "Facture pro forma", prefix: "PRO" },
       { code: "BCF", label: "Commande fournisseur", prefix: "BCF" },
       { code: "REC", label: "Reçu de paiement", prefix: "REC" },
+      { code: "MVT", label: "Mouvement de stock", prefix: "MVT" },
     ])
     .onConflictDoNothing();
 

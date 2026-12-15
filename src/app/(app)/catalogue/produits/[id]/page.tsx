@@ -167,7 +167,11 @@ export default async function ProductPage({ params }: PageProps<"/catalogue/prod
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-xs text-text-3">Stock et mouvements : étape suivante de la phase 2.</p>
+        <p className="mt-2 text-sm">
+          <Link href={`/stock/produit/${id}`} className="text-accent hover:underline">
+            Voir le stock et les mouvements de ce produit
+          </Link>
+        </p>
       </section>
     </>
   );

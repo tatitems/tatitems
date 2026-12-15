@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTIONS, DEFAULT_ROLES, MODULES } from "@/lib/permissions";
+import { ACTIONS, SPECIAL, DEFAULT_ROLES, MODULES } from "@/lib/permissions";
 
 const role = (id: string) => DEFAULT_ROLES.find((r) => r.id === id)!;
 
@@ -9,7 +9,11 @@ describe("rôles modèles (SFD section 13)", () => {
   });
 
   it("donne tous les droits à l'administrateur", () => {
-    expect(role("admin").permissions).toHaveLength(MODULES.length * ACTIONS.length + 1);
+    expect(role("admin").permissions).toHaveLength(MODULES.length * ACTIONS.length + SPECIAL.length);
+  });
+
+  it("réserve le stock négatif à l'administrateur (SFD 5.3)", () => {
+    for (const r of DEFAULT_ROLES) expect(r.permissions.includes("special:negative_stock")).toBe(r.id === "admin");
   });
 
   it("masque les coûts au commercial, au stock et à l'utilisateur standard", () => {
