@@ -71,6 +71,7 @@ await db.transaction(async (tx) => {
       { code: "BRF", label: "Réception fournisseur", prefix: "BRF" },
       { code: "FFR", label: "Facture fournisseur", prefix: "FFR" },
       { code: "DIM", label: "Dossier d'import", prefix: "DIM" },
+      { code: "DEP", label: "Charge", prefix: "DEP" },
       { code: "REC", label: "Reçu de paiement", prefix: "REC" },
       { code: "MVT", label: "Mouvement de stock", prefix: "MVT" },
       { code: "INV", label: "Inventaire", prefix: "INV" },
@@ -110,6 +111,12 @@ await db.transaction(async (tx) => {
     ])
     .onConflictDoNothing();
 
+  // SFD 8 : catégories initiales des charges, modifiables ensuite.
+  await tx
+    .insert(s.expenseCategory)
+    .values([{"name":"Loyer"},{"name":"Salaires"},{"name":"Téléphone et Internet"},{"name":"Électricité et eau"},{"name":"Transport et livraison"},{"name":"Carburant"},{"name":"Déplacements"},{"name":"Marketing et publicité"},{"name":"Frais bancaires"},{"name":"Maintenance"},{"name":"Fournitures de bureau"},{"name":"Abonnements logiciels"},{"name":"Frais administratifs"},{"name":"Douane et transit hors marchandises"},{"name":"Autres charges"}])
+    .onConflictDoNothing();
+
   // Valeurs de départ à ajuster par la direction dans Paramètres.
   await tx
     .insert(s.approvalThreshold)
@@ -118,6 +125,8 @@ await db.transaction(async (tx) => {
       { key: "max_discount", label: "Remise maximale sans validation de la direction", value: "10", unit: "%" },
       { key: "supplier_payment", label: "Paiement fournisseur validé par une autre personne au-delà de", value: "20000", unit: "MAD" },
       // SFD 5.5 : liste des lots proches de l'expiration, délai paramétrable.
+      // SFD 8 : plafond à confirmer par le comptable.
+      { key: "cash_expense", label: "Alerte : charge réglée en espèces au-delà de (plafond de déductibilité, à confirmer par le comptable)", value: "5000", unit: "MAD" },
       { key: "expiry_alert", label: "Alerte d'expiration des lots, à partir de", value: "90", unit: "jours avant" },
     ])
     .onConflictDoNothing();

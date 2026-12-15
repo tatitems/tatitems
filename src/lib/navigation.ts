@@ -50,7 +50,7 @@ export const NAVIGATION: NavSection[] = [
     items: [
       { label: "Paiements clients", href: "/finance/encaissements", module: "payments", phase: 5 },
       { label: "Paiements fournisseurs", href: "/finance/decaissements", module: "payments", phase: 5 },
-      { label: "Charges", href: "/finance/charges", module: "expenses", phase: 3 },
+      { label: "Charges", href: "/finance/charges", module: "expenses", phase: 3, ready: true },
       { label: "Trésorerie", href: "/finance/tresorerie", module: "payments", phase: 5 },
     ],
   },

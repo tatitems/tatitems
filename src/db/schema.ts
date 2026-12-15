@@ -836,6 +836,105 @@ export const importAllocation = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* Charges (SFD module 06)                                             */
+/* ------------------------------------------------------------------ */
+
+export const expenseCategory = pgTable("expense_category", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  active: boolean("active").notNull().default(true),
+});
+
+/** Charge récurrente (loyer, abonnements) : une charge est générée pour chaque mois couvert. */
+export const recurringExpense = pgTable("recurring_expense", {
+  id: serial("id").primaryKey(),
+  label: text("label").notNull(),
+  categoryId: integer("category_id")
+    .notNull()
+    .references(() => expenseCategory.id),
+  payee: text("payee").notNull().default(""),
+  supplierId: text("supplier_id").references(() => supplier.id),
+  amountHt: numeric("amount_ht", { precision: 14, scale: 2 }).notNull(),
+  taxAmount: numeric("tax_amount", { precision: 14, scale: 2 }).notNull().default("0"),
+  paymentMethod: text("payment_method").references(() => paymentMethod.code),
+  /** Jour du mois de la dépense (1 à 28) ; l'échéance est le même jour. */
+  dayOfMonth: integer("day_of_month").notNull().default(1),
+  startMonth: text("start_month").notNull(), // AAAA-MM
+  endMonth: text("end_month"),
+  active: boolean("active").notNull().default(true),
+  comment: text("comment").notNull().default(""),
+  createdByName: text("created_by_name").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const expense = pgTable(
+  "expense",
+  {
+    id: serial("id").primaryKey(),
+    number: text("number").notNull().unique(), // DEP-2026-00001
+    label: text("label").notNull(),
+    categoryId: integer("category_id")
+      .notNull()
+      .references(() => expenseCategory.id),
+    payee: text("payee").notNull().default(""),
+    supplierId: text("supplier_id").references(() => supplier.id),
+    expenseDate: date("expense_date").notNull(),
+    dueDate: date("due_date"),
+    amountHt: numeric("amount_ht", { precision: 14, scale: 2 }).notNull(),
+    taxAmount: numeric("tax_amount", { precision: 14, scale: 2 }).notNull().default("0"),
+    amountTtc: numeric("amount_ttc", { precision: 14, scale: 2 }).notNull(),
+    paidAmount: numeric("paid_amount", { precision: 14, scale: 2 }).notNull().default("0"),
+    /** Moyen de paiement prévu. */
+    paymentMethod: text("payment_method").references(() => paymentMethod.code),
+    /** unpaid | partial | paid | cancelled */
+    status: text("status").notNull().default("unpaid"),
+    /** Espèces au-delà du plafond de déductibilité (Paramètres). */
+    cashAlert: boolean("cash_alert").notNull().default(false),
+    responsibleId: text("responsible_id").references(() => user.id, { onDelete: "set null" }),
+    responsibleName: text("responsible_name").notNull(),
+    comment: text("comment").notNull().default(""),
+    fileKey: text("file_key"),
+    fileName: text("file_name"),
+    fileMime: text("file_mime"),
+    recurringId: integer("recurring_id").references(() => recurringExpense.id),
+    /** Mois couvert par une charge récurrente (AAAA-MM). */
+    period: text("period"),
+    cancelledAt: ts("cancelled_at"),
+    cancelReason: text("cancel_reason"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("expense_by_date").on(t.expenseDate),
+    index("expense_by_category").on(t.categoryId),
+    index("expense_by_status").on(t.status),
+    unique("expense_recurring_period").on(t.recurringId, t.period),
+  ],
+);
+
+/** Règlement total ou partiel d'une charge. Le compte bancaire ou la caisse s'ajoutera en phase 6 (trésorerie). */
+export const expensePayment = pgTable(
+  "expense_payment",
+  {
+    id: serial("id").primaryKey(),
+    expenseId: integer("expense_id")
+      .notNull()
+      .references(() => expense.id, { onDelete: "cascade" }),
+    paidOn: date("paid_on").notNull(),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+    method: text("method")
+      .notNull()
+      .references(() => paymentMethod.code),
+    reference: text("reference").notNull().default(""),
+    createdByName: text("created_by_name").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("expense_payment_expense").on(t.expenseId)],
+);
+
+/* ------------------------------------------------------------------ */
 /* Journal d'activité (SFD règle 10)                                   */
 /* ------------------------------------------------------------------ */
 

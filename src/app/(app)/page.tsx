@@ -17,7 +17,7 @@ export default async function DashboardPage() {
       <PageHeader
         eyebrow="Tableau de bord"
         title={`Bonjour ${user.name.split(" ")[0]}`}
-        description="Phases 1 et 2 en service : catalogue, kits, fournisseurs, stock, mouvements, inventaires, lots, Quarantaine et imports Excel. Les indicateurs du tableau de bord arriveront en phase 7."
+        description="Phases 1 à 3 en service : catalogue, kits, stock, inventaires, lots, Quarantaine, imports Excel, achats (commandes, réceptions, factures fournisseurs, dossiers d'import) et charges. Les indicateurs du tableau de bord arriveront en phase 7."
       />
       {admin.length > 0 && (
         <section className="mb-10 grid gap-4 sm:grid-cols-2">
@@ -48,7 +48,7 @@ export default async function DashboardPage() {
                     <td>{m.label}</td>
                     <td>{m.phase}</td>
                     <td>
-                      {m.phase <= 2 ? (
+                      {m.phase <= 3 ? (
                         <span className="badge badge-accent">Disponible</span>
                       ) : m.id === "purchases" ? (
                         <span className="badge">En cours</span>
