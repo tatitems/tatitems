@@ -38,7 +38,7 @@ export const NAVIGATION: NavSection[] = [
   {
     label: "Ventes",
     items: [
-      { label: "Devis", href: "/ventes/devis", module: "sales", phase: 4 },
+      { label: "Devis", href: "/ventes/devis", module: "sales", phase: 4, ready: true },
       { label: "Commandes", href: "/ventes/commandes", module: "sales", phase: 4 },
       { label: "Livraisons", href: "/ventes/livraisons", module: "sales", phase: 4 },
       { label: "Retours", href: "/ventes/retours", module: "sales", phase: 4 },

@@ -979,6 +979,67 @@ export const customer = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* Ventes : devis (SFD 9.2)                                            */
+/* ------------------------------------------------------------------ */
+
+/** Une révision garde le numéro et passe à la version suivante ; l'ancienne version reste consultable. */
+export const quote = pgTable(
+  "quote",
+  {
+    id: serial("id").primaryKey(),
+    number: text("number").notNull(), // DEV-2026-00001
+    version: integer("version").notNull().default(1),
+    previousId: integer("previous_id").references((): AnyPgColumn => quote.id),
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customer.id),
+    /** draft | pending | approved | sent | accepted | refused | revised | cancelled */
+    status: text("status").notNull().default("draft"),
+    quoteDate: date("quote_date").notNull(),
+    validUntil: date("valid_until").notNull(),
+    paymentTerms: text("payment_terms").notNull().default(""),
+    deliveryTerms: text("delivery_terms").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    totalHt: numeric("total_ht", { precision: 14, scale: 2 }).notNull().default("0"),
+    totalTax: numeric("total_tax", { precision: 14, scale: 2 }).notNull().default("0"),
+    totalTtc: numeric("total_ttc", { precision: 14, scale: 2 }).notNull().default("0"),
+    /** Remise la plus forte du devis : au-delà du seuil de Paramètres, la direction valide. */
+    maxDiscount: numeric("max_discount", { precision: 5, scale: 2 }).notNull().default("0"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+    approvedByName: text("approved_by_name"),
+    approvedAt: ts("approved_at"),
+    sentAt: ts("sent_at"),
+    decidedAt: ts("decided_at"),
+    closeReason: text("close_reason"),
+  },
+  (t) => [unique("quote_number_version").on(t.number, t.version), index("quote_customer").on(t.customerId), index("quote_status").on(t.status)],
+);
+
+export const quoteLine = pgTable(
+  "quote_line",
+  {
+    id: serial("id").primaryKey(),
+    quoteId: integer("quote_id")
+      .notNull()
+      .references(() => quote.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id),
+    designation: text("designation").notNull(),
+    quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
+    unitPrice: numeric("unit_price", { precision: 14, scale: 4 }).notNull(),
+    discountPct: numeric("discount_pct", { precision: 5, scale: 2 }).notNull().default("0"),
+    taxRate: numeric("tax_rate", { precision: 5, scale: 2 }).notNull(),
+    lineHt: numeric("line_ht", { precision: 14, scale: 2 }).notNull(),
+  },
+  (t) => [index("quote_line_quote").on(t.quoteId)],
+);
+
+/* ------------------------------------------------------------------ */
 /* Journal d'activité (SFD règle 10)                                   */
 /* ------------------------------------------------------------------ */
 
