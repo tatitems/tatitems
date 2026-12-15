@@ -558,6 +558,75 @@ export const inventoryLine = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* Achats (SFD 7)                                                      */
+/* ------------------------------------------------------------------ */
+
+/** Commande fournisseur (SFD 7.3). Montants dans la devise de la commande ; taux = MAD pour 1 unité de devise. */
+export const purchaseOrder = pgTable(
+  "purchase_order",
+  {
+    id: serial("id").primaryKey(),
+    number: text("number").notNull().unique(), // BCF-2026-00001
+    supplierId: text("supplier_id")
+      .notNull()
+      .references(() => supplier.id),
+    /** draft | pending | approved | sent | partial | received | cancelled */
+    status: text("status").notNull().default("draft"),
+    orderDate: date("order_date").notNull(),
+    expectedDate: date("expected_date"),
+    currency: text("currency")
+      .notNull()
+      .references(() => currency.code),
+    exchangeRate: numeric("exchange_rate", { precision: 14, scale: 6 }).notNull(),
+    shippingCost: numeric("shipping_cost", { precision: 14, scale: 2 }).notNull().default("0"),
+    shippingTaxRate: numeric("shipping_tax_rate", { precision: 5, scale: 2 }).notNull().default("0"),
+    totalHt: numeric("total_ht", { precision: 14, scale: 2 }).notNull().default("0"),
+    totalTax: numeric("total_tax", { precision: 14, scale: 2 }).notNull().default("0"),
+    totalTtc: numeric("total_ttc", { precision: 14, scale: 2 }).notNull().default("0"),
+    /** Total HT converti en MAD : sert au seuil de validation par la direction. */
+    totalHtMad: numeric("total_ht_mad", { precision: 14, scale: 2 }).notNull().default("0"),
+    docLanguage: text("doc_language").notNull().default("fr"),
+    deliveryWarehouse: text("delivery_warehouse").references(() => warehouse.code),
+    paymentTerms: text("payment_terms").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+    approvedByName: text("approved_by_name"),
+    approvedAt: ts("approved_at"),
+    sentAt: ts("sent_at"),
+    cancelledAt: ts("cancelled_at"),
+    cancelReason: text("cancel_reason"),
+  },
+  (t) => [index("purchase_order_status").on(t.status), index("purchase_order_supplier").on(t.supplierId)],
+);
+
+export const purchaseOrderLine = pgTable(
+  "purchase_order_line",
+  {
+    id: serial("id").primaryKey(),
+    orderId: integer("order_id")
+      .notNull()
+      .references(() => purchaseOrder.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id),
+    /** Désignation figée à la commande (la fiche produit peut changer ensuite). */
+    designation: text("designation").notNull(),
+    supplierRef: text("supplier_ref").notNull().default(""),
+    quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
+    unitPrice: numeric("unit_price", { precision: 14, scale: 4 }).notNull(),
+    discountPct: numeric("discount_pct", { precision: 5, scale: 2 }).notNull().default("0"),
+    taxRate: numeric("tax_rate", { precision: 5, scale: 2 }).notNull(),
+    lineHt: numeric("line_ht", { precision: 14, scale: 2 }).notNull(),
+    receivedQty: numeric("received_qty", { precision: 14, scale: 3 }).notNull().default("0"),
+  },
+  (t) => [index("purchase_order_line_order").on(t.orderId)],
+);
+
+/* ------------------------------------------------------------------ */
 /* Journal d'activité (SFD règle 10)                                   */
 /* ------------------------------------------------------------------ */
 

@@ -7,7 +7,9 @@ import { ActionForm, FieldError } from "@/components/action-form";
 import { PageHeader } from "@/components/page-header";
 import { can, requirePermission } from "@/lib/authz";
 import { countryName } from "@/lib/countries";
-import { formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
+import { formatMoney } from "@/lib/purchase";
+import { PoBadge } from "../../commandes/po-badge";
 import { deleteSupplierFile, saveSupplier, setSupplierActive, uploadSupplierFiles } from "../actions";
 import { loadCurrencies, SupplierForm } from "../supplier-form";
 
@@ -21,6 +23,7 @@ export default async function SupplierPage({ params }: PageProps<"/achats/fourni
   const edit = can(me, "purchases", "edit");
 
   const [s] = await db.select().from(schema.supplier).where(eq(schema.supplier.id, id));
+  const orders = await db.select().from(schema.purchaseOrder).where(eq(schema.purchaseOrder.supplierId, id)).orderBy(desc(schema.purchaseOrder.id)).limit(50);
   if (!s) notFound();
   const files = await db.select().from(schema.supplierFile).where(eq(schema.supplierFile.supplierId, id)).orderBy(asc(schema.supplierFile.createdAt));
   const history = await db
@@ -81,11 +84,6 @@ export default async function SupplierPage({ params }: PageProps<"/achats/fourni
             )}
           </section>
 
-          <section className="card p-5">
-            <h2 className="mb-1 font-medium">Historique des achats</h2>
-            <p className="text-sm text-text-3">Commandes, réceptions et factures de ce fournisseur : phase 3.</p>
-          </section>
-
           {edit && (
             <section className="card p-5">
               <h2 className="mb-1 font-medium">{s.active ? "Désactiver le fournisseur" : "Réactiver le fournisseur"}</h2>
@@ -103,6 +101,52 @@ export default async function SupplierPage({ params }: PageProps<"/achats/fourni
           )}
         </aside>
       </div>
+
+      <section className="mt-8">
+        <div className="mb-3 flex items-center justify-between gap-4">
+          <p className="eyebrow">Historique des achats</p>
+          {can(me, "purchases", "create") && me.permissions.has("special:costs") && s.active && (
+            <Link href={`/achats/commandes/nouveau?fournisseur=${s.id}`} className="btn btn-ghost">
+              Nouvelle commande
+            </Link>
+          )}
+        </div>
+        <div className="card overflow-x-auto">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>N°</th>
+                <th>Date</th>
+                <th>Statut</th>
+                {me.permissions.has("special:costs") && <th className="text-right">Total TTC</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {orders.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="text-text-3">
+                    Aucune commande.
+                  </td>
+                </tr>
+              )}
+              {orders.map((o) => (
+                <tr key={o.id}>
+                  <td className="font-mono text-sm">
+                    <Link href={`/achats/commandes/${o.id}`} className="hover:text-accent">
+                      {o.number}
+                    </Link>
+                  </td>
+                  <td className="text-text-2">{formatDate(o.orderDate)}</td>
+                  <td>
+                    <PoBadge status={o.status} />
+                  </td>
+                  {me.permissions.has("special:costs") && <td className="text-right">{formatMoney(o.totalTtc, o.currency)}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       <section className="mt-8">
         <p className="eyebrow mb-3">Historique de la fiche</p>

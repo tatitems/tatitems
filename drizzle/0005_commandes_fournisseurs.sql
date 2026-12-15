@@ -1,0 +1,55 @@
+CREATE TABLE "purchase_order" (
+	"id" serial PRIMARY KEY NOT NULL,
+	"number" text NOT NULL,
+	"supplier_id" text NOT NULL,
+	"status" text DEFAULT 'draft' NOT NULL,
+	"order_date" date NOT NULL,
+	"expected_date" date,
+	"currency" text NOT NULL,
+	"exchange_rate" numeric(14, 6) NOT NULL,
+	"shipping_cost" numeric(14, 2) DEFAULT '0' NOT NULL,
+	"shipping_tax_rate" numeric(5, 2) DEFAULT '0' NOT NULL,
+	"total_ht" numeric(14, 2) DEFAULT '0' NOT NULL,
+	"total_tax" numeric(14, 2) DEFAULT '0' NOT NULL,
+	"total_ttc" numeric(14, 2) DEFAULT '0' NOT NULL,
+	"total_ht_mad" numeric(14, 2) DEFAULT '0' NOT NULL,
+	"doc_language" text DEFAULT 'fr' NOT NULL,
+	"delivery_warehouse" text,
+	"payment_terms" text DEFAULT '' NOT NULL,
+	"notes" text DEFAULT '' NOT NULL,
+	"created_by" text,
+	"created_by_name" text NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"approved_by_name" text,
+	"approved_at" timestamp with time zone,
+	"sent_at" timestamp with time zone,
+	"cancelled_at" timestamp with time zone,
+	"cancel_reason" text,
+	CONSTRAINT "purchase_order_number_unique" UNIQUE("number")
+);
+--> statement-breakpoint
+CREATE TABLE "purchase_order_line" (
+	"id" serial PRIMARY KEY NOT NULL,
+	"order_id" integer NOT NULL,
+	"position" integer NOT NULL,
+	"product_id" text NOT NULL,
+	"designation" text NOT NULL,
+	"supplier_ref" text DEFAULT '' NOT NULL,
+	"quantity" numeric(14, 3) NOT NULL,
+	"unit_price" numeric(14, 4) NOT NULL,
+	"discount_pct" numeric(5, 2) DEFAULT '0' NOT NULL,
+	"tax_rate" numeric(5, 2) NOT NULL,
+	"line_ht" numeric(14, 2) NOT NULL,
+	"received_qty" numeric(14, 3) DEFAULT '0' NOT NULL
+);
+--> statement-breakpoint
+ALTER TABLE "purchase_order" ADD CONSTRAINT "purchase_order_supplier_id_supplier_id_fk" FOREIGN KEY ("supplier_id") REFERENCES "public"."supplier"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "purchase_order" ADD CONSTRAINT "purchase_order_currency_currency_code_fk" FOREIGN KEY ("currency") REFERENCES "public"."currency"("code") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "purchase_order" ADD CONSTRAINT "purchase_order_delivery_warehouse_warehouse_code_fk" FOREIGN KEY ("delivery_warehouse") REFERENCES "public"."warehouse"("code") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "purchase_order" ADD CONSTRAINT "purchase_order_created_by_user_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "purchase_order_line" ADD CONSTRAINT "purchase_order_line_order_id_purchase_order_id_fk" FOREIGN KEY ("order_id") REFERENCES "public"."purchase_order"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "purchase_order_line" ADD CONSTRAINT "purchase_order_line_product_id_product_id_fk" FOREIGN KEY ("product_id") REFERENCES "public"."product"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "purchase_order_status" ON "purchase_order" USING btree ("status");--> statement-breakpoint
+CREATE INDEX "purchase_order_supplier" ON "purchase_order" USING btree ("supplier_id");--> statement-breakpoint
+CREATE INDEX "purchase_order_line_order" ON "purchase_order_line" USING btree ("order_id");

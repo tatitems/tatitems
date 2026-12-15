@@ -244,3 +244,14 @@ html[data-theme="light"] .logo-l {
 .badge-err {
   color: var(--err);
 }
+
+/* Documents imprimés (bons de commande…) : format A4. */
+@media print {
+  @page {
+    size: A4;
+    margin: 15mm;
+  }
+  body {
+    background: #fff;
+  }
+}
