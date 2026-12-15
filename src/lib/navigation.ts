@@ -28,7 +28,7 @@ export const NAVIGATION: NavSection[] = [
   {
     label: "Achats",
     items: [
-      { label: "Fournisseurs", href: "/achats/fournisseurs", module: "purchases", phase: 3 },
+      { label: "Fournisseurs", href: "/achats/fournisseurs", module: "purchases", phase: 3, ready: true },
       { label: "Commandes fournisseurs", href: "/achats/commandes", module: "purchases", phase: 3 },
       { label: "Réceptions", href: "/achats/receptions", module: "purchases", phase: 3 },
       { label: "Dossiers d'import", href: "/achats/imports", module: "purchases", phase: 3 },

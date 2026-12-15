@@ -15,6 +15,13 @@
       "when": 1797262056991,
       "tag": "0001_catalogue",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797328301767,
+      "tag": "0002_fournisseurs",
+      "breakpoints": true
     }
   ]
 }

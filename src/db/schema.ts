@@ -342,6 +342,68 @@ export const productPriceHistory = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* Fournisseurs (SFD 7.1)                                              */
+/* ------------------------------------------------------------------ */
+
+export const supplier = pgTable(
+  "supplier",
+  {
+    id: text("id").primaryKey(),
+    code: text("code").notNull().unique(), // FRS-0001
+    tradeName: text("trade_name").notNull(),
+    legalName: text("legal_name").notNull().default(""),
+    country: text("country").notNull().default("MA"), // ISO 3166-1 alpha-2
+    address: text("address").notNull().default(""),
+    city: text("city").notNull().default(""),
+    phone: text("phone").notNull().default(""),
+    email: text("email").notNull().default(""),
+    website: text("website").notNull().default(""),
+    contactName: text("contact_name").notNull().default(""),
+    contactPhone: text("contact_phone").notNull().default(""),
+    contactEmail: text("contact_email").notNull().default(""),
+    // Identifiants légaux, si fournisseur marocain
+    ice: text("ice").notNull().default(""),
+    taxId: text("tax_id").notNull().default(""), // IF
+    rc: text("rc").notNull().default(""),
+    paymentTerms: text("payment_terms").notNull().default(""), // ex. 30 % à la commande, solde à l'expédition
+    paymentDays: integer("payment_days"),
+    currency: text("currency")
+      .notNull()
+      .default("MAD")
+      .references(() => currency.code),
+    bankName: text("bank_name").notNull().default(""),
+    iban: text("iban").notNull().default(""), // IBAN ou RIB
+    swift: text("swift").notNull().default(""),
+    docLanguage: text("doc_language").notNull().default("fr"), // fr | en (Q12)
+    leadTimeDays: integer("lead_time_days"),
+    notes: text("notes").notNull().default(""),
+    active: boolean("active").notNull().default(true),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("supplier_trade_name").on(t.tradeName)],
+);
+
+/** Contrats, certificats du fabricant, autres documents d'un fournisseur. */
+export const supplierFile = pgTable(
+  "supplier_file",
+  {
+    id: text("id").primaryKey(),
+    supplierId: text("supplier_id")
+      .notNull()
+      .references(() => supplier.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(), // photo | document
+    name: text("name").notNull(),
+    mime: text("mime").notNull(),
+    size: integer("size").notNull(),
+    storageKey: text("storage_key").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  },
+  (t) => [index("supplier_file_supplier").on(t.supplierId)],
+);
+
+/* ------------------------------------------------------------------ */
 /* Journal d'activité (SFD règle 10)                                   */
 /* ------------------------------------------------------------------ */
 
