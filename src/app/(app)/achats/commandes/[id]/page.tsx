@@ -9,6 +9,7 @@ import { can, requirePermission } from "@/lib/authz";
 import { countryName } from "@/lib/countries";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { CANCELLABLE, EDITABLE, formatMoney, orderTotals, type PoStatus } from "@/lib/purchase";
+import { RECEIVABLE } from "@/lib/receiving";
 import { thresholdValue } from "@/lib/settings";
 import { fmtQty } from "@/lib/stock-types";
 import { approveOrder, cancelOrder, markSent, rejectOrder, submitOrder } from "../actions";
@@ -45,6 +46,7 @@ export default async function OrderPage({ params }: PageProps<"/achats/commandes
     Number(po.exchangeRate),
   );
   const limit = await thresholdValue("purchase_order", 50000);
+  const receipts = await db.select().from(schema.purchaseReceipt).where(eq(schema.purchaseReceipt.orderId, id)).orderBy(asc(schema.purchaseReceipt.id));
   const over = Number(po.totalHtMad) > limit;
   const history = await db
     .select()
@@ -72,6 +74,11 @@ export default async function OrderPage({ params }: PageProps<"/achats/commandes
             {costs && (
               <Link href={`/achats/commandes/${id}/imprimer`} className="btn btn-ghost" target="_blank">
                 Bon de commande ({po.docLanguage === "en" ? "anglais" : "français"})
+              </Link>
+            )}
+            {RECEIVABLE.includes(status) && can(me, "stock", "create") && (
+              <Link href={`/achats/receptions/nouvelle?commande=${id}`} className="btn btn-primary">
+                Réceptionner
               </Link>
             )}
             {buyer && EDITABLE.includes(status) && (
@@ -174,6 +181,26 @@ export default async function OrderPage({ params }: PageProps<"/achats/commandes
               </tbody>
             </table>
           </div>
+
+          {receipts.length > 0 && (
+            <section>
+              <p className="eyebrow mb-3">Réceptions</p>
+              <ul className="card divide-y divide-line">
+                {receipts.map((r) => (
+                  <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
+                    <Link href={`/achats/receptions/${r.id}`} className="font-mono hover:text-accent">
+                      {r.number}
+                    </Link>
+                    <span className="text-text-2">
+                      {formatDate(r.receivedDate)}
+                      {r.deliveryNote && <> · BL {r.deliveryNote}</>}
+                    </span>
+                    <span className={`badge ${r.status === "cancelled" ? "" : "badge-ok"}`}>{r.status === "cancelled" ? "Annulée" : "Validée"}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {costs ? (
             <dl className="card ml-auto grid w-full max-w-[420px] grid-cols-[1fr_auto] gap-x-6 gap-y-2 p-6 text-sm">

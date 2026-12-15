@@ -43,6 +43,13 @@
       "when": 1797335188070,
       "tag": "0005_commandes_fournisseurs",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797335946470,
+      "tag": "0006_receptions",
+      "breakpoints": true
     }
   ]
 }

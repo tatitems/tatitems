@@ -1,5 +1,6 @@
 import {
   type AnyPgColumn,
+  bigint,
   bigserial,
   boolean,
   date,
@@ -624,6 +625,60 @@ export const purchaseOrderLine = pgTable(
     receivedQty: numeric("received_qty", { precision: 14, scale: 3 }).notNull().default("0"),
   },
   (t) => [index("purchase_order_line_order").on(t.orderId)],
+);
+
+/** Réception d'une commande fournisseur (SFD 7.2) : contrôle, entrée en stock, non-conformes en Quarantaine. */
+export const purchaseReceipt = pgTable(
+  "purchase_receipt",
+  {
+    id: serial("id").primaryKey(),
+    number: text("number").notNull().unique(), // BRF-2026-00001
+    orderId: integer("order_id")
+      .notNull()
+      .references(() => purchaseOrder.id),
+    warehouse: text("warehouse")
+      .notNull()
+      .references(() => warehouse.code),
+    receivedDate: date("received_date").notNull(),
+    /** N° du bon de livraison du fournisseur ou du transporteur. */
+    deliveryNote: text("delivery_note").notNull().default(""),
+    comment: text("comment").notNull().default(""),
+    /** validated | cancelled */
+    status: text("status").notNull().default("validated"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    cancelledAt: ts("cancelled_at"),
+    cancelledByName: text("cancelled_by_name"),
+    cancelReason: text("cancel_reason"),
+  },
+  (t) => [index("purchase_receipt_order").on(t.orderId)],
+);
+
+export const purchaseReceiptLine = pgTable(
+  "purchase_receipt_line",
+  {
+    id: serial("id").primaryKey(),
+    receiptId: integer("receipt_id")
+      .notNull()
+      .references(() => purchaseReceipt.id, { onDelete: "cascade" }),
+    orderLineId: integer("order_line_id")
+      .notNull()
+      .references(() => purchaseOrderLine.id),
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id),
+    quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
+    conforming: boolean("conforming").notNull(),
+    /** Motif de non-conformité (emballage, date, quantité…). */
+    issue: text("issue").notNull().default(""),
+    lotId: integer("lot_id").references(() => stockLot.id),
+    location: text("location").notNull().default(""),
+    /** Coût d'entrée unitaire en MAD : prix net converti, transport de la commande réparti. */
+    unitCostMad: numeric("unit_cost_mad", { precision: 14, scale: 4 }).notNull(),
+    movementId: bigint("movement_id", { mode: "number" }).references(() => stockMovement.id),
+  },
+  (t) => [index("purchase_receipt_line_receipt").on(t.receiptId), index("purchase_receipt_line_order_line").on(t.orderLineId)],
 );
 
 /* ------------------------------------------------------------------ */
