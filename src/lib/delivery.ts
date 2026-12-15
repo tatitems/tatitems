@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Tx } from "@/db";
 import * as schema from "@/db/schema";
 import { nextDocumentNumber } from "@/lib/numbering";
@@ -127,6 +127,11 @@ export async function cancelDelivery(tx: Tx, me: { id: string; name: string }, i
   const [d] = await tx.select().from(schema.delivery).where(eq(schema.delivery.id, id)).for("update");
   if (!d) throw new Error("Bon de livraison introuvable.");
   if (d.status === "cancelled") throw new Error("Ce bon est déjà annulé.");
+  const [ret] = await tx
+    .select({ n: schema.customerReturn.number })
+    .from(schema.customerReturn)
+    .where(and(eq(schema.customerReturn.deliveryId, id), ne(schema.customerReturn.status, "cancelled")));
+  if (ret) throw new Error(`Le retour ${ret.n} dépend de ce bon : annulez-le d'abord.`);
   const picks = await tx.select().from(schema.deliveryPick).where(eq(schema.deliveryPick.deliveryId, id));
   const items = await tx.select().from(schema.deliveryItem).where(eq(schema.deliveryItem.deliveryId, id));
   const [order] = await tx.select().from(schema.salesOrder).where(eq(schema.salesOrder.id, d.orderId)).for("update");

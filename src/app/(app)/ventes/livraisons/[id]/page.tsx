@@ -7,6 +7,7 @@ import { ActionForm, Field } from "@/components/action-form";
 import { PageHeader } from "@/components/page-header";
 import { can, requirePermission } from "@/lib/authz";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { RETURN_STATUS, type ReturnStatus } from "@/lib/customer-return";
 import { fmtQty } from "@/lib/stock-types";
 import { attachSigned, cancelDeliveryAction } from "../actions";
 
@@ -40,6 +41,7 @@ export default async function DeliveryPage({ params }: PageProps<"/ventes/livrai
     .where(eq(schema.deliveryItem.deliveryId, id))
     .orderBy(asc(schema.deliveryItem.id));
   const history = await db.select().from(schema.auditLog).where(and(eq(schema.auditLog.entity, "delivery"), eq(schema.auditLog.entityId, String(id)))).orderBy(desc(schema.auditLog.at)).limit(30);
+  const returns = await db.select().from(schema.customerReturn).where(eq(schema.customerReturn.deliveryId, id)).orderBy(asc(schema.customerReturn.id));
   const cancelled = d.status === "cancelled";
 
   return (
@@ -164,6 +166,30 @@ export default async function DeliveryPage({ params }: PageProps<"/ventes/livrai
           )}
         </div>
         <aside className="flex flex-col gap-6">
+          {!cancelled && can(me, "sales", "create") && picks.length > 0 && (
+            <section className="card p-5">
+              <h2 className="mb-1 font-medium">Retour du client</h2>
+              <p className="mb-3 text-xs text-text-3">Les produits retournés entrent en Quarantaine, référencés à ce bon et à leur lot.</p>
+              <Link href={`/ventes/retours/nouveau?bon=${id}`} className="btn btn-ghost">
+                Enregistrer un retour
+              </Link>
+            </section>
+          )}
+          {returns.length > 0 && (
+            <section className="card p-5">
+              <h2 className="mb-3 font-medium">Retours</h2>
+              <ul className="flex flex-col gap-2 text-sm">
+                {returns.map((x) => (
+                  <li key={x.id} className="flex items-center justify-between gap-2">
+                    <Link href={`/ventes/retours/${x.id}`} className="font-mono hover:text-accent">
+                      {x.number}
+                    </Link>
+                    <span className={`badge ${RETURN_STATUS[x.status as ReturnStatus]?.tone ?? ""}`}>{RETURN_STATUS[x.status as ReturnStatus]?.label ?? x.status}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {!cancelled && can(me, "sales", "edit") && (
             <section className="card p-5">
               <h2 className="mb-1 font-medium">Bon signé par le client</h2>

@@ -64,6 +64,7 @@ await db.transaction(async (tx) => {
       { code: "DEV", label: "Devis", prefix: "DEV" },
       { code: "BC", label: "Commande client", prefix: "BC" },
       { code: "BL", label: "Bon de livraison", prefix: "BL" },
+      { code: "RET", label: "Retour client", prefix: "RET" },
       { code: "FAC", label: "Facture", prefix: "FAC" },
       { code: "AV", label: "Avoir", prefix: "AV" },
       { code: "PRO", label: "Facture pro forma", prefix: "PRO" },

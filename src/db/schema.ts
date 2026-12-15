@@ -1205,6 +1205,57 @@ export const deliveryPick = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* Ventes : retours clients (SFD 9.6)                                  */
+/* ------------------------------------------------------------------ */
+
+/** Retour : entrée en Quarantaine, référencée au bon de livraison d'origine et au lot. */
+export const customerReturn = pgTable(
+  "customer_return",
+  {
+    id: serial("id").primaryKey(),
+    number: text("number").notNull().unique(), // RET-2026-00001
+    deliveryId: integer("delivery_id")
+      .notNull()
+      .references(() => delivery.id),
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customer.id),
+    /** received (en Quarantaine, à examiner) | accepted (avoir à émettre) | refused | cancelled */
+    status: text("status").notNull().default("received"),
+    returnDate: date("return_date").notNull(),
+    reason: text("reason").notNull(),
+    notes: text("notes").notNull().default(""),
+    decidedByName: text("decided_by_name"),
+    decidedAt: ts("decided_at"),
+    decisionNote: text("decision_note"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("customer_return_delivery").on(t.deliveryId), index("customer_return_customer").on(t.customerId)],
+);
+
+export const customerReturnLine = pgTable(
+  "customer_return_line",
+  {
+    id: serial("id").primaryKey(),
+    returnId: integer("return_id")
+      .notNull()
+      .references(() => customerReturn.id, { onDelete: "cascade" }),
+    pickId: integer("pick_id")
+      .notNull()
+      .references(() => deliveryPick.id),
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id),
+    lotId: integer("lot_id").references(() => stockLot.id),
+    quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
+    movementId: bigint("movement_id", { mode: "number" }).references(() => stockMovement.id),
+  },
+  (t) => [index("customer_return_line_return").on(t.returnId)],
+);
+
+/* ------------------------------------------------------------------ */
 /* Journal d'activité (SFD règle 10)                                   */
 /* ------------------------------------------------------------------ */
 
