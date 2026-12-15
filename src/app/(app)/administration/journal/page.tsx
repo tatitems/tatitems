@@ -9,7 +9,7 @@ import { formatDateTime } from "@/lib/format";
 export const metadata: Metadata = { title: "Journal d'activité" };
 
 const PAGE_SIZE = 50;
-const ENTITIES: Record<string, string> = { user: "Comptes", role: "Rôles", settings: "Paramètres", product: "Produits", category: "Catégories", brand: "Marques", supplier: "Fournisseurs", stock_movement: "Mouvements de stock" };
+const ENTITIES: Record<string, string> = { user: "Comptes", role: "Rôles", settings: "Paramètres", product: "Produits", category: "Catégories", brand: "Marques", supplier: "Fournisseurs", stock_movement: "Mouvements de stock", stock_lot: "Lots et séries" };
 
 export default async function AuditPage({ searchParams }: PageProps<"/administration/journal">) {
   await requirePermission("audit", "view");

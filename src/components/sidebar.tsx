@@ -7,7 +7,11 @@ type Props = { sections: { label: string; items: (NavItem & { available: boolean
 
 export function Sidebar({ sections }: Props) {
   const pathname = usePathname();
-  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  // Entrée active : celle dont l'adresse est le plus long début du chemin (/stock/lots ne surligne pas /stock).
+  const hrefs = sections.flatMap((s) => s.items.map((i) => i.href));
+  const matches = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
+  const best = hrefs.filter(matches).sort((a, b) => b.length - a.length)[0];
+  const isActive = (href: string) => href === best;
 
   return (
     <nav aria-label="Menu principal" className="flex flex-col gap-5 text-sm">

@@ -5,6 +5,8 @@ import { db, schema } from "@/db";
 import { PageHeader } from "@/components/page-header";
 import { can, requirePermission } from "@/lib/authz";
 import { formatMad } from "@/lib/pricing";
+import { todayMorocco } from "@/lib/lots";
+import { expiryAlertDays } from "@/lib/settings";
 import { fmtQty } from "@/lib/stock-types";
 
 export const metadata: Metadata = { title: "État du stock" };
@@ -86,6 +88,15 @@ export default async function StockPage({ searchParams }: PageProps<"/stock">) {
         .having(sql`coalesce(sum(${b.qty} - ${b.reserved}) filter (where not ${w.quarantine}), 0) < ${schema.product.minStock} and ${schema.product.minStock} > 0`)
         .as("a"),
     );
+  // Lots en stock qui expirent dans le délai d'alerte, ou déjà expirés.
+  const today = todayMorocco();
+  const alertDays = await expiryAlertDays();
+  const limit = new Date(Date.parse(`${today}T00:00:00Z`) + alertDays * 86400000).toISOString().slice(0, 10);
+  const [{ expiring }] = await db
+    .select({ expiring: sql<number>`count(distinct ${schema.stockLot.id})::int` })
+    .from(schema.stockLot)
+    .innerJoin(b, eq(b.lotId, schema.stockLot.id))
+    .where(and(sql`${b.qty} > 0`, sql`${schema.stockLot.expiryDate} <= ${limit}`));
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const link = (p: number) =>
     `/stock?${new URLSearchParams({ ...(q && { q }), ...(cat && { categorie: String(cat) }), ...(depot && { depot }), ...(vue !== "stock" && { vue }), page: String(p) })}`;
@@ -105,10 +116,14 @@ export default async function StockPage({ searchParams }: PageProps<"/stock">) {
         }
       />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Link href="/stock?vue=alertes" className="card p-5 transition-colors hover:border-accent">
           <p className="text-sm text-text-2">Sous le stock minimum</p>
           <p className={`mt-1 text-2xl font-medium ${alerts > 0 ? "text-accent" : ""}`}>{alerts}</p>
+        </Link>
+        <Link href="/stock/lots" className="card p-5 transition-colors hover:border-accent">
+          <p className="text-sm text-text-2">Lots expirés ou expirant sous {alertDays} jours</p>
+          <p className={`mt-1 text-2xl font-medium ${expiring > 0 ? "text-accent" : ""}`}>{expiring}</p>
         </Link>
         <div className="card p-5">
           <p className="text-sm text-text-2">Produits affichés</p>

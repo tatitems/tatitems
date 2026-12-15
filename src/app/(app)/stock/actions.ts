@@ -7,6 +7,7 @@ import { assertPermission, can, type CurrentUser } from "@/lib/authz";
 import { writeAudit } from "@/lib/audit";
 import { failure, type ActionState } from "@/lib/action-state";
 import { applyMovement, lotForEntry, receiveTransfer, recordMovement, reverseMovement, type MovementInput, type Tx } from "@/lib/stock-moves";
+import { todayMorocco, unsellableReason } from "@/lib/lots";
 import { fmtQty, isMovementType, MOVEMENT_TYPES, parseQty, typeLabel } from "@/lib/stock-types";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -75,6 +76,9 @@ async function parseMovement(me: CurrentUser, form: FormData, tx: Tx): Promise<M
       if (!lotId) return err("source", p.tracking === "serial" ? "Choisissez le numéro de série." : "Choisissez le lot.");
       const [l] = await tx.select().from(schema.stockLot).where(and(eq(schema.stockLot.id, lotId), eq(schema.stockLot.productId, p.id)));
       if (!l) return err("source", "Lot inconnu pour ce produit.");
+      // Un lot bloqué ou expiré ne redevient pas vendable (SFD 5.5) : il reste en Quarantaine ou part au rebut.
+      const why = type === "quarantine_release" ? unsellableReason(l, todayMorocco()) : null;
+      if (why) return err("source", `${why} Il ne peut pas être libéré.`);
     } else lotId = null;
     if (w.quarantine && !["scrap", "damaged", "expired", "adjust_out", "quarantine_release", "transfer_loc"].includes(type)) {
       return err("fromWarehouse", "Le stock en Quarantaine ne sort que par libération, mise au rebut ou déclassement.");
@@ -95,6 +99,8 @@ async function parseMovement(me: CurrentUser, form: FormData, tx: Tx): Promise<M
       toWarehouse = w.code;
       if (type === "transfer_wh" && toWarehouse === fromWarehouse) return err("toWarehouse", "Choisissez un autre dépôt (ou « Changement d'emplacement »).");
       if (type === "quarantine_release" && w.quarantine) return err("toWarehouse", "Choisissez un dépôt de vente.");
+      if (type === "quarantine_in" && !w.quarantine) return err("toWarehouse", "Choisissez le dépôt Quarantaine.");
+      if (type === "transfer_wh" && w.quarantine) return err("toWarehouse", "Pour isoler un produit, utilisez « Mise en Quarantaine ».");
     }
   } else toLocation = "";
 

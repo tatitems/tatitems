@@ -113,6 +113,8 @@ await db.transaction(async (tx) => {
       { key: "purchase_order", label: "Commande fournisseur à faire valider par la direction au-delà de", value: "50000", unit: "MAD" },
       { key: "max_discount", label: "Remise maximale sans validation de la direction", value: "10", unit: "%" },
       { key: "supplier_payment", label: "Paiement fournisseur validé par une autre personne au-delà de", value: "20000", unit: "MAD" },
+      // SFD 5.5 : liste des lots proches de l'expiration, délai paramétrable.
+      { key: "expiry_alert", label: "Alerte d'expiration des lots, à partir de", value: "90", unit: "jours avant" },
     ])
     .onConflictDoNothing();
 

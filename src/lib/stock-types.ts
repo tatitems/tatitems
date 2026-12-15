@@ -28,6 +28,7 @@ export const MOVEMENT_TYPES = {
   supplier_return: { label: "Retour fournisseur", family: "out", manual: false },
   transfer_wh: { label: "Transfert entre dépôts", family: "transfer", manual: true },
   transfer_loc: { label: "Changement d'emplacement", family: "transfer", manual: true },
+  quarantine_in: { label: "Mise en Quarantaine", family: "transfer", manual: true, reason: true },
   quarantine_release: { label: "Libération de Quarantaine", family: "transfer", manual: true, reason: true, approval: true },
   reversal: { label: "Contre-mouvement", family: "transfer", manual: false, reason: true },
 } as const satisfies Record<string, MovementTypeDef>;

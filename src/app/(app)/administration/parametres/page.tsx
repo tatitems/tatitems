@@ -337,7 +337,7 @@ export default async function SettingsPage() {
           {list("paymentMethod", methods)}
         </Section>
 
-        <Section id="seuils" title="Seuils de validation" description="Valeurs de départ à ajuster par la direction.">
+        <Section id="seuils" title="Seuils et alertes" description="Seuils de validation et délai d'alerte d'expiration. Valeurs de départ à ajuster par la direction.">
           <ActionForm action={saveThresholds}>
             <fieldset disabled={!edit} className="grid gap-4">
               {thresholds.map((t) => (

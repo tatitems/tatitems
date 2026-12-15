@@ -43,8 +43,9 @@ export function MovementForm({
 
   const sources = (opts?.balances ?? []).filter((b) => b.warehouse === from && b.qty > 0);
   const tracking = opts?.tracking ?? "none";
-  const fromChoices = release ? warehouses.filter((w) => w.quarantine) : warehouses;
-  const toChoices = release ? warehouses.filter((w) => !w.quarantine) : warehouses;
+  const isolate = type === "quarantine_in";
+  const fromChoices = release ? warehouses.filter((w) => w.quarantine) : isolate ? warehouses.filter((w) => !w.quarantine) : warehouses;
+  const toChoices = release ? warehouses.filter((w) => !w.quarantine) : isolate ? warehouses.filter((w) => w.quarantine) : type === "transfer_wh" ? warehouses.filter((w) => !w.quarantine) : warehouses;
 
   return (
     <ActionForm action={createMovement} submitLabel={def.approval && !canApprove ? "Envoyer pour validation" : "Enregistrer le mouvement"}>
@@ -137,7 +138,7 @@ export function MovementForm({
               name="toWarehouse"
               label="Dépôt de destination"
               options={toChoices.map((w) => ({ value: w.code, label: w.name }))}
-              defaultValue={release ? "PRINC" : type === "transfer_wh" ? toChoices.find((w) => w.code !== from)?.code : "PRINC"}
+              defaultValue={release ? "PRINC" : isolate ? quarantine : type === "transfer_wh" ? toChoices.find((w) => w.code !== from)?.code : "PRINC"}
               key={`to-${type}`}
             />
           )}
