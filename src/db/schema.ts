@@ -681,6 +681,77 @@ export const purchaseReceiptLine = pgTable(
   (t) => [index("purchase_receipt_line_receipt").on(t.receiptId), index("purchase_receipt_line_order_line").on(t.orderLineId)],
 );
 
+/**
+ * Facture fournisseur (SFD 7.2, 7.4) rapprochée de sa commande et des réceptions.
+ * Montants dans la devise de la commande ; taux du jour de la facture (Q11).
+ */
+export const supplierInvoice = pgTable(
+  "supplier_invoice",
+  {
+    id: serial("id").primaryKey(),
+    number: text("number").notNull().unique(), // FFR-2026-00001 (référence interne)
+    supplierRef: text("supplier_ref").notNull(), // n° de facture du fournisseur
+    supplierId: text("supplier_id")
+      .notNull()
+      .references(() => supplier.id),
+    orderId: integer("order_id")
+      .notNull()
+      .references(() => purchaseOrder.id),
+    invoiceDate: date("invoice_date").notNull(),
+    dueDate: date("due_date"),
+    currency: text("currency")
+      .notNull()
+      .references(() => currency.code),
+    exchangeRate: numeric("exchange_rate", { precision: 14, scale: 6 }).notNull(),
+    shippingCost: numeric("shipping_cost", { precision: 14, scale: 2 }).notNull().default("0"),
+    shippingTaxRate: numeric("shipping_tax_rate", { precision: 5, scale: 2 }).notNull().default("0"),
+    totalHt: numeric("total_ht", { precision: 14, scale: 2 }).notNull(),
+    totalTax: numeric("total_tax", { precision: 14, scale: 2 }).notNull(),
+    totalTtc: numeric("total_ttc", { precision: 14, scale: 2 }).notNull(),
+    totalTtcMad: numeric("total_ttc_mad", { precision: 14, scale: 2 }).notNull(),
+    /** Écarts constatés au rapprochement (texte lisible, une ligne par écart). */
+    gaps: text("gaps").notNull().default(""),
+    /** pending (écart à valider) | approved (bon à payer) | cancelled */
+    status: text("status").notNull(),
+    approvedByName: text("approved_by_name"),
+    approvedAt: ts("approved_at"),
+    approvalNote: text("approval_note"),
+    cancelledAt: ts("cancelled_at"),
+    cancelReason: text("cancel_reason"),
+    fileKey: text("file_key"),
+    fileName: text("file_name"),
+    fileMime: text("file_mime"),
+    fileSize: integer("file_size"),
+    notes: text("notes").notNull().default(""),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [unique("supplier_invoice_ref").on(t.supplierId, t.supplierRef), index("supplier_invoice_order").on(t.orderId), index("supplier_invoice_status").on(t.status)],
+);
+
+export const supplierInvoiceLine = pgTable(
+  "supplier_invoice_line",
+  {
+    id: serial("id").primaryKey(),
+    invoiceId: integer("invoice_id")
+      .notNull()
+      .references(() => supplierInvoice.id, { onDelete: "cascade" }),
+    orderLineId: integer("order_line_id")
+      .notNull()
+      .references(() => purchaseOrderLine.id),
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id),
+    quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
+    unitPrice: numeric("unit_price", { precision: 14, scale: 4 }).notNull(),
+    discountPct: numeric("discount_pct", { precision: 5, scale: 2 }).notNull().default("0"),
+    taxRate: numeric("tax_rate", { precision: 5, scale: 2 }).notNull(),
+    lineHt: numeric("line_ht", { precision: 14, scale: 2 }).notNull(),
+  },
+  (t) => [index("supplier_invoice_line_invoice").on(t.invoiceId), index("supplier_invoice_line_order_line").on(t.orderLineId)],
+);
+
 /* ------------------------------------------------------------------ */
 /* Journal d'activité (SFD règle 10)                                   */
 /* ------------------------------------------------------------------ */

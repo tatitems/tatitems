@@ -10,6 +10,8 @@ import { countryName } from "@/lib/countries";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { CANCELLABLE, EDITABLE, formatMoney, orderTotals, type PoStatus } from "@/lib/purchase";
 import { RECEIVABLE } from "@/lib/receiving";
+import { INVOICEABLE } from "@/lib/supplier-invoice";
+import { InvoiceBadge } from "../../factures/invoice-badge";
 import { thresholdValue } from "@/lib/settings";
 import { fmtQty } from "@/lib/stock-types";
 import { approveOrder, cancelOrder, markSent, rejectOrder, submitOrder } from "../actions";
@@ -46,6 +48,7 @@ export default async function OrderPage({ params }: PageProps<"/achats/commandes
     Number(po.exchangeRate),
   );
   const limit = await thresholdValue("purchase_order", 50000);
+  const invoices = await db.select().from(schema.supplierInvoice).where(eq(schema.supplierInvoice.orderId, id)).orderBy(asc(schema.supplierInvoice.id));
   const receipts = await db.select().from(schema.purchaseReceipt).where(eq(schema.purchaseReceipt.orderId, id)).orderBy(asc(schema.purchaseReceipt.id));
   const over = Number(po.totalHtMad) > limit;
   const history = await db
@@ -79,6 +82,11 @@ export default async function OrderPage({ params }: PageProps<"/achats/commandes
             {RECEIVABLE.includes(status) && can(me, "stock", "create") && (
               <Link href={`/achats/receptions/nouvelle?commande=${id}`} className="btn btn-primary">
                 Réceptionner
+              </Link>
+            )}
+            {costs && INVOICEABLE.includes(status) && can(me, "purchases", "create") && (
+              <Link href={`/achats/factures/nouvelle?commande=${id}`} className="btn btn-ghost">
+                Saisir la facture
               </Link>
             )}
             {buyer && EDITABLE.includes(status) && (
@@ -196,6 +204,25 @@ export default async function OrderPage({ params }: PageProps<"/achats/commandes
                       {r.deliveryNote && <> · BL {r.deliveryNote}</>}
                     </span>
                     <span className={`badge ${r.status === "cancelled" ? "" : "badge-ok"}`}>{r.status === "cancelled" ? "Annulée" : "Validée"}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {costs && invoices.length > 0 && (
+            <section>
+              <p className="eyebrow mb-3">Factures fournisseur</p>
+              <ul className="card divide-y divide-line">
+                {invoices.map((v) => (
+                  <li key={v.id} className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
+                    <Link href={`/achats/factures/${v.id}`} className="font-mono hover:text-accent">
+                      {v.number}
+                    </Link>
+                    <span className="text-text-2">
+                      n° {v.supplierRef} · {formatDate(v.invoiceDate)} · {formatMoney(v.totalTtc, v.currency)}
+                    </span>
+                    <InvoiceBadge status={v.status} />
                   </li>
                 ))}
               </ul>
