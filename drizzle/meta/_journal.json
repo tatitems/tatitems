@@ -113,6 +113,13 @@
       "when": 1797348282775,
       "tag": "0015_factures_clients",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797348955440,
+      "tag": "0016_encaissements",
+      "breakpoints": true
     }
   ]
 }

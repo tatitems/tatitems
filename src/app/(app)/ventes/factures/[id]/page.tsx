@@ -31,6 +31,12 @@ export default async function InvoicePage({ params }: PageProps<"/ventes/facture
   const lines = await db.select().from(schema.salesInvoiceLine).where(eq(schema.salesInvoiceLine.invoiceId, id)).orderBy(asc(schema.salesInvoiceLine.position));
   const dels = await db.select({ id: schema.delivery.id, number: schema.delivery.number }).from(schema.delivery).where(eq(schema.delivery.invoiceId, id)).orderBy(asc(schema.delivery.id));
   const history = await db.select().from(schema.auditLog).where(and(eq(schema.auditLog.entity, "sales_invoice"), eq(schema.auditLog.entityId, String(id)))).orderBy(desc(schema.auditLog.at)).limit(30);
+  const pays = await db
+    .select({ a: schema.paymentAllocation, number: schema.customerPayment.number, pid: schema.customerPayment.id, status: schema.customerPayment.status })
+    .from(schema.paymentAllocation)
+    .innerJoin(schema.customerPayment, eq(schema.customerPayment.id, schema.paymentAllocation.paymentId))
+    .where(eq(schema.paymentAllocation.invoiceId, id))
+    .orderBy(asc(schema.paymentAllocation.id));
   const totals = quoteTotals(lines.map((l) => ({ quantity: Number(l.quantity), unitPrice: Number(l.unitPrice), discountPct: Number(l.discountPct), taxRate: Number(l.taxRate) })));
   const today = todayMorocco();
   const draft = i.status === "draft";
@@ -181,6 +187,30 @@ export default async function InvoicePage({ params }: PageProps<"/ventes/facture
           </div>
         </div>
         <aside className="flex flex-col gap-6">
+          {(i.status === "validated" || i.status === "sent") && !proforma && Number(i.totalTtc) - Number(i.paidAmount) > 0.004 && can(me, "payments", "create") && (
+            <section className="card p-5">
+              <h2 className="mb-1 font-medium">Encaissement</h2>
+              <p className="mb-3 text-xs text-text-3">Reste à payer : {formatMad(Number(i.totalTtc) - Number(i.paidAmount))}.</p>
+              <Link href={`/finance/encaissements/nouveau?client=${customer.id}`} className="btn btn-primary">
+                Enregistrer un paiement
+              </Link>
+            </section>
+          )}
+          {pays.length > 0 && (
+            <section className="card p-5">
+              <h2 className="mb-3 font-medium">Paiements reçus</h2>
+              <ul className="flex flex-col gap-2 text-sm">
+                {pays.map((x) => (
+                  <li key={x.a.id} className="flex items-center justify-between gap-2">
+                    <Link href={`/finance/encaissements/${x.pid}`} className="font-mono hover:text-accent">
+                      {x.number}
+                    </Link>
+                    <span className={x.status === "bounced" || x.status === "cancelled" ? "text-text-3 line-through" : ""}>{formatMad(x.a.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {draft && can(me, "invoicing", "edit") && (
             <section className="card p-5">
               <h2 className="mb-3 font-medium">Brouillon</h2>

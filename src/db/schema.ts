@@ -1326,6 +1326,68 @@ export const salesInvoiceLine = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* Encaissements clients (SFD 11)                                      */
+/* ------------------------------------------------------------------ */
+
+/** Compte bancaire ou caisse auquel chaque paiement est rattaché. */
+export const paymentAccount = pgTable("payment_account", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  /** bank | cash */
+  kind: text("kind").notNull().default("bank"),
+  active: boolean("active").notNull().default(true),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+/**
+ * Paiement reçu d'un client. Chèques et effets suivent reçu → remis en banque → encaissé ou impayé ;
+ * les autres moyens sont encaissés d'emblée. Ce qui n'est pas réparti sur des factures reste en avance du client.
+ */
+export const customerPayment = pgTable(
+  "customer_payment",
+  {
+    id: serial("id").primaryKey(),
+    number: text("number").notNull().unique(), // REC-AAAA-NNNNN
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customer.id),
+    accountId: integer("account_id")
+      .notNull()
+      .references(() => paymentAccount.id),
+    /** cash | transfer | cheque | card | lcn | other */
+    method: text("method").notNull(),
+    /** received | deposited | cashed | bounced | cancelled */
+    status: text("status").notNull(),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+    paymentDate: date("payment_date").notNull(),
+    /** Numéro de chèque ou de virement. */
+    reference: text("reference").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    cancelReason: text("cancel_reason"),
+  },
+  (t) => [index("customer_payment_customer").on(t.customerId), index("customer_payment_account").on(t.accountId)],
+);
+
+/** Part d'un paiement affectée à une facture : un paiement peut en régler plusieurs. */
+export const paymentAllocation = pgTable(
+  "payment_allocation",
+  {
+    id: serial("id").primaryKey(),
+    paymentId: integer("payment_id")
+      .notNull()
+      .references(() => customerPayment.id, { onDelete: "cascade" }),
+    invoiceId: integer("invoice_id")
+      .notNull()
+      .references(() => salesInvoice.id),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+  },
+  (t) => [index("payment_allocation_payment").on(t.paymentId), index("payment_allocation_invoice").on(t.invoiceId)],
+);
+
+/* ------------------------------------------------------------------ */
 /* Journal d'activité (SFD règle 10)                                   */
 /* ------------------------------------------------------------------ */
 

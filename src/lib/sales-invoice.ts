@@ -180,3 +180,12 @@ export async function invoiceableDeliveries(tx: Tx, customerId: string) {
     .where(and(eq(schema.delivery.customerId, customerId), eq(schema.delivery.status, "delivered"), isNull(schema.delivery.invoiceId)))
     .orderBy(schema.delivery.id);
 }
+
+/** Reste à payer des factures validées d'un client : s'ajoute à l'encours pour le plafond de crédit. */
+export async function unpaidInvoicesTotal(tx: Tx, customerId: string) {
+  const [r] = await tx
+    .select({ v: sql<string>`coalesce(sum(${schema.salesInvoice.totalTtc} - ${schema.salesInvoice.paidAmount}), 0)` })
+    .from(schema.salesInvoice)
+    .where(and(eq(schema.salesInvoice.customerId, customerId), eq(schema.salesInvoice.kind, "invoice"), inArray(schema.salesInvoice.status, ["validated", "sent"])));
+  return Math.max(0, Number(r.v));
+}

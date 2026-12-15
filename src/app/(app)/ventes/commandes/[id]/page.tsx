@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
-import { db, schema } from "@/db";
+import { db, schema, type Tx } from "@/db";
+import { unpaidInvoicesTotal } from "@/lib/sales-invoice";
 import { ActionForm, Field } from "@/components/action-form";
 import { PageHeader } from "@/components/page-header";
 import { can, requirePermission } from "@/lib/authz";
@@ -56,7 +57,8 @@ export default async function OrderPage({ params }: PageProps<"/ventes/commandes
     .select({ t: schema.salesOrder.totalTtc })
     .from(schema.salesOrder)
     .where(and(eq(schema.salesOrder.customerId, customer.id), inArray(schema.salesOrder.status, SO_OPEN), ne(schema.salesOrder.id, id)));
-  const reasons = needsDirection({ maxDiscount: Number(o.maxDiscount), discountLimit, creditLimit: customer.creditLimit == null ? null : Number(customer.creditLimit), exposure: open.reduce((a, r) => a + Number(r.t), 0), ttc: Number(o.totalTtc) });
+  const unpaid = await unpaidInvoicesTotal(db as unknown as Tx, customer.id);
+  const reasons = needsDirection({ maxDiscount: Number(o.maxDiscount), discountLimit, creditLimit: customer.creditLimit == null ? null : Number(customer.creditLimit), exposure: open.reduce((a, r) => a + Number(r.t), 0) + unpaid, ttc: Number(o.totalTtc) });
   const history = await db.select().from(schema.auditLog).where(and(eq(schema.auditLog.entity, "sales_order"), eq(schema.auditLog.entityId, String(id)))).orderBy(desc(schema.auditLog.at)).limit(40);
   const deliveries = await db.select().from(schema.delivery).where(eq(schema.delivery.orderId, id)).orderBy(asc(schema.delivery.id));
   const dep = depositAmount(Number(o.totalTtc), Number(o.depositPct ?? 0));

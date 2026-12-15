@@ -37,6 +37,7 @@ await db.transaction(async (tx) => {
   await tx.insert(s.companySettings).values({ id: 1 }).onConflictDoNothing();
 
   // Q4 : taux normal pour toutes les familles ; modifiable par produit.
+  await tx.insert(s.paymentAccount).values([{ name: "Caisse", kind: "cash" }, { name: "Banque principale", kind: "bank" }]).onConflictDoNothing();
   await tx.insert(s.taxRate).values([{ id: "TVA20", label: "TVA taux normal", rate: "20.00", isDefault: true }]).onConflictDoNothing();
 
   await tx

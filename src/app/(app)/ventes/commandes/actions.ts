@@ -9,6 +9,7 @@ import { writeAudit } from "@/lib/audit";
 import { failure, fromZod, type ActionState } from "@/lib/action-state";
 import { todayMorocco } from "@/lib/lots";
 import { nextDocumentNumber } from "@/lib/numbering";
+import { unpaidInvoicesTotal } from "@/lib/sales-invoice";
 import { formatMoney } from "@/lib/purchase";
 import { effectiveStatus, lineHt, maxDiscountOf, quoteTotals } from "@/lib/quote";
 import { depositAmount, needsDirection, nextStage, SO_CANCELLABLE, SO_EDITABLE, SO_OPEN, type SoStatus } from "@/lib/sales-order";
@@ -224,13 +225,13 @@ const done = (id: number, message: string): ActionState => {
 const why = (form: FormData) => s(form, "why").trim();
 const needReason = (w: string): ActionState | null => (w.length < 3 ? { ok: false, message: "Vérifiez les champs signalés.", fieldErrors: { why: "Indiquez la raison." } } : null);
 
-/** Encours : commandes du client confirmées et pas encore livrées. Les factures impayées s'y ajoutent en phase 5. */
+/** Encours : commandes du client confirmées et pas encore livrées, plus ses factures impayées. */
 async function exposureOf(tx: Tx, customerId: string, exceptId: number) {
   const rows = await tx
     .select({ t: schema.salesOrder.totalTtc })
     .from(schema.salesOrder)
     .where(and(eq(schema.salesOrder.customerId, customerId), inArray(schema.salesOrder.status, SO_OPEN), ne(schema.salesOrder.id, exceptId)));
-  return rows.reduce((a, r) => a + Number(r.t), 0);
+  return rows.reduce((a, r) => a + Number(r.t), 0) + (await unpaidInvoicesTotal(tx, customerId));
 }
 
 async function confirm(tx: Tx, o: typeof schema.salesOrder.$inferSelect, by: { name: string }) {
