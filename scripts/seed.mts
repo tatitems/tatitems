@@ -111,6 +111,12 @@ await db.transaction(async (tx) => {
     ])
     .onConflictDoNothing();
 
+  // SFD 12.1 : catégories de clients, avec remise de catégorie (Q10) à fixer par la direction.
+  await tx
+    .insert(s.customerCategory)
+    .values([{"name":"Cabinets dentaires"},{"name":"Cliniques"},{"name":"Hôpitaux"},{"name":"Centres médicaux"},{"name":"Distributeurs"},{"name":"Revendeurs"},{"name":"Laboratoires"},{"name":"Autres professionnels de santé"}])
+    .onConflictDoNothing();
+
   // SFD 8 : catégories initiales des charges, modifiables ensuite.
   await tx
     .insert(s.expenseCategory)

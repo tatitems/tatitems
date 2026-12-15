@@ -57,7 +57,7 @@ export const NAVIGATION: NavSection[] = [
   {
     label: "CRM",
     items: [
-      { label: "Clients", href: "/crm/clients", module: "crm", phase: 4 },
+      { label: "Clients", href: "/crm/clients", module: "crm", phase: 4, ready: true },
       { label: "Prospects", href: "/crm/prospects", module: "crm", phase: 6 },
       { label: "Opportunités", href: "/crm/opportunites", module: "crm", phase: 6 },
       { label: "Activités", href: "/crm/activites", module: "crm", phase: 6 },

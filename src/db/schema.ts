@@ -935,6 +935,50 @@ export const expensePayment = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* Clients (SFD 12.1, module CRM)                                      */
+/* ------------------------------------------------------------------ */
+
+/** Catégories de clients (SFD 12.1) ; la remise de la catégorie s'applique au prix de base (Q10). */
+export const customerCategory = pgTable("customer_category", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  discountPct: numeric("discount_pct", { precision: 5, scale: 2 }).notNull().default("0"),
+  active: boolean("active").notNull().default(true),
+});
+
+export const customer = pgTable(
+  "customer",
+  {
+    id: text("id").primaryKey(),
+    code: text("code").notNull().unique(), // CLI-0001
+    name: text("name").notNull(), // nom ou raison sociale
+    categoryId: integer("category_id").references(() => customerCategory.id),
+    sector: text("sector").notNull().default(""),
+    ice: text("ice").notNull().default(""),
+    taxId: text("tax_id").notNull().default(""), // IF
+    rc: text("rc").notNull().default(""),
+    address: text("address").notNull().default(""),
+    city: text("city").notNull().default(""),
+    phone: text("phone").notNull().default(""),
+    email: text("email").notNull().default(""),
+    contactName: text("contact_name").notNull().default(""),
+    contactRole: text("contact_role").notNull().default(""),
+    salesRepId: text("sales_rep_id").references(() => user.id, { onDelete: "set null" }),
+    paymentTerms: text("payment_terms").notNull().default(""),
+    paymentDays: integer("payment_days"),
+    /** Plafond de crédit en MAD : alerte avant un nouveau devis si l'encours le dépasse. */
+    creditLimit: numeric("credit_limit", { precision: 14, scale: 2 }),
+    /** Remise propre au client ; sinon celle de sa catégorie. */
+    discountPct: numeric("discount_pct", { precision: 5, scale: 2 }),
+    notes: text("notes").notNull().default(""),
+    active: boolean("active").notNull().default(true),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("customer_name").on(t.name)],
+);
+
+/* ------------------------------------------------------------------ */
 /* Journal d'activité (SFD règle 10)                                   */
 /* ------------------------------------------------------------------ */
 

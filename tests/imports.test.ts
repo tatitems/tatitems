@@ -15,6 +15,7 @@ const { buildTemplate, cellText, isoDate, readSheet, yesNo } = await import("@/l
 const { productImporter } = await import("@/lib/imports/products");
 const { stockImporter } = await import("@/lib/imports/stock");
 const { supplierImporter } = await import("@/lib/imports/suppliers");
+const { customerImporter } = await import("@/lib/imports/customers");
 
 let db: NodePgDatabase<typeof schema>;
 const me = { id: "u1", name: "Testeur", permissions: new Set(["special:costs"]) } as unknown as CurrentUser;
@@ -149,5 +150,30 @@ describe("import des fournisseurs", () => {
     ]);
     const again = await db.transaction((tx) => supplierImporter.run(tx, me, [row(2, { ...base, tradeName: "Autre nom", country: "MA", currency: "MAD", ice: "001234567000089" })]));
     expect(again.skipped[0].reason).toMatch(/FRS-0002/);
+  });
+});
+
+describe("import des clients", () => {
+  it("catégorie par nom, code CLI suivi, doublons et erreurs", async () => {
+    await db.insert(schema.customerCategory).values([{ name: "Cabinets dentaires", discountPct: "5" }, { name: "Cliniques" }]);
+    const base = { sector: "", ice: "", taxId: "", rc: "", address: "", city: "", phone: "", email: "", contactName: "", contactRole: "", paymentTerms: "", paymentDays: "", creditLimit: "", discountPct: "", notes: "" };
+    const out = await db.transaction((tx) =>
+      customerImporter.run(tx, me, [
+        row(2, { ...base, name: "Cabinet Dr Alami", categoryId: "cabinets DENTAIRES", creditLimit: "20 000,50", paymentDays: "30" }),
+        row(3, { ...base, name: "Clinique Atlas", categoryId: "", ice: "001234567000089" }),
+        row(4, { ...base, name: "cabinet dr alami" }),
+        row(5, { ...base, name: "Mauvais", categoryId: "Hôtels", ice: "12", discountPct: "150" }),
+      ]),
+    );
+    expect(out.ready).toBe(2);
+    expect(out.errors.map((e) => e.line)).toEqual([4, 5]);
+    expect(out.errors[1].messages.join(" ")).toMatch(/Catégorie.*ICE.*Remise/);
+    const rows = await db.select().from(schema.customer).orderBy(schema.customer.code);
+    expect(rows.map((r) => [r.code, r.categoryId == null ? null : 1, r.creditLimit])).toEqual([
+      ["CLI-0001", 1, "20000.50"],
+      ["CLI-0002", null, null],
+    ]);
+    const again = await db.transaction((tx) => customerImporter.run(tx, me, [row(2, { ...base, name: "Autre nom", ice: "001234567000089" })]));
+    expect(again.skipped[0].reason).toMatch(/CLI-0002/);
   });
 });
