@@ -2,76 +2,19 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, desc, eq, like } from "drizzle-orm";
-import { z } from "zod";
+import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { assertPermission } from "@/lib/authz";
 import { writeAudit } from "@/lib/audit";
 import { failure, fromZod, type ActionState } from "@/lib/action-state";
-import { isCountry, isValidIban, isValidRib } from "@/lib/countries";
 import { deleteUpload, saveUpload } from "@/lib/storage";
-
-const txt = (max: number) => z.string().trim().max(max, `${max} caractères au plus.`);
-const optInt = (max: number) =>
-  z
-    .string()
-    .trim()
-    .transform((v) => (v === "" ? null : Number(v)))
-    .pipe(z.number({ error: "Nombre entier attendu." }).int("Nombre entier attendu.").min(0).max(max).nullable());
-const optEmail = z.union([z.literal(""), z.email("Email invalide.").max(160)]);
-
-const supplierInput = z
-  .object({
-    tradeName: z.string().trim().min(2, "Nom commercial obligatoire.").max(160),
-    legalName: txt(200),
-    country: z.string().refine(isCountry, "Pays inconnu."),
-    address: txt(500),
-    city: txt(100),
-    phone: txt(40),
-    email: optEmail,
-    website: txt(200),
-    contactName: txt(120),
-    contactPhone: txt(40),
-    contactEmail: optEmail,
-    ice: z.string().trim().regex(/^(\d{15})?$/, "L'ICE compte 15 chiffres."),
-    taxId: z.string().trim().regex(/^\d{0,10}$/, "L'IF ne contient que des chiffres."),
-    rc: txt(40),
-    paymentTerms: txt(300),
-    paymentDays: optInt(365),
-    currency: z.string().min(3, "Devise obligatoire."),
-    bankName: txt(120),
-    iban: z
-      .string()
-      .transform((v) => v.replace(/\s/g, "").toUpperCase())
-      .refine((v) => v === "" || isValidIban(v) || isValidRib(v), "IBAN ou RIB invalide (clé de contrôle fausse)."),
-    swift: z
-      .string()
-      .transform((v) => v.replace(/\s/g, "").toUpperCase())
-      .refine((v) => v === "" || /^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(v), "Code SWIFT/BIC : 8 ou 11 caractères."),
-    docLanguage: z.enum(["", "fr", "en"]),
-    leadTimeDays: optInt(730),
-    notes: txt(5000),
-  })
-  .transform((s) => ({ ...s, docLanguage: s.docLanguage || (s.country === "MA" ? "fr" : "en") }));
-
-const FIELDS = Object.keys(supplierInput.in.shape) as (keyof typeof supplierInput.in.shape)[];
-
-async function nextCode(tx: Pick<typeof db, "select">) {
-  const [last] = await tx
-    .select({ code: schema.supplier.code })
-    .from(schema.supplier)
-    .where(like(schema.supplier.code, "FRS-%"))
-    .orderBy(desc(schema.supplier.code))
-    .limit(1);
-  const n = last ? Number(last.code.slice(4)) + 1 : 1;
-  return `FRS-${String(n).padStart(4, "0")}`;
-}
+import { nextSupplierCode, SUPPLIER_FIELDS, supplierInput } from "@/lib/supplier-input";
 
 export async function saveSupplier(id: string | null, _: ActionState, form: FormData): Promise<ActionState> {
   let newId = "";
   try {
     const me = await assertPermission("purchases", id ? "edit" : "create");
-    const parsed = supplierInput.safeParse(Object.fromEntries(FIELDS.map((k) => [k, String(form.get(k) ?? "")])));
+    const parsed = supplierInput.safeParse(Object.fromEntries(SUPPLIER_FIELDS.map((k) => [k, String(form.get(k) ?? "")])));
     if (!parsed.success) return fromZod(parsed.error);
     const data = parsed.data;
 
@@ -87,7 +30,7 @@ export async function saveSupplier(id: string | null, _: ActionState, form: Form
         const [before] = await tx.select().from(schema.supplier).where(eq(schema.supplier.id, id));
         if (!before) throw new Error("Fournisseur introuvable.");
         await tx.update(schema.supplier).set({ ...data, updatedAt: new Date() }).where(eq(schema.supplier.id, id));
-        const changed = Object.fromEntries(FIELDS.filter((k) => before[k] !== data[k]).map((k) => [k, data[k]]));
+        const changed = Object.fromEntries(SUPPLIER_FIELDS.filter((k) => before[k] !== data[k]).map((k) => [k, data[k]]));
         await writeAudit(tx, me, {
           action: "update",
           entity: "supplier",
@@ -98,7 +41,7 @@ export async function saveSupplier(id: string | null, _: ActionState, form: Form
         });
       } else {
         newId = randomUUID();
-        const code = await nextCode(tx);
+        const code = await nextSupplierCode(tx);
         await tx.insert(schema.supplier).values({ id: newId, code, ...data });
         await writeAudit(tx, me, { action: "create", entity: "supplier", entityId: newId, summary: `Fournisseur créé : ${code} – ${data.tradeName}` });
       }

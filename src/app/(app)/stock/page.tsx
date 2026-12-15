@@ -110,11 +110,18 @@ export default async function StockPage({ searchParams }: PageProps<"/stock">) {
         title="État du stock"
         description="Disponible = stock physique − stock réservé. Le stock en Quarantaine n'est jamais disponible à la vente."
         actions={
-          can(me, "stock", "create") && (
-            <Link href="/stock/mouvements/nouveau" className="btn btn-primary">
-              Nouveau mouvement
-            </Link>
-          )
+          <div className="flex flex-wrap gap-2">
+            {can(me, "stock", "validate") && (
+              <Link href="/stock/reprise" className="btn btn-ghost">
+                Reprise du stock initial
+              </Link>
+            )}
+            {can(me, "stock", "create") && (
+              <Link href="/stock/mouvements/nouveau" className="btn btn-primary">
+                Nouveau mouvement
+              </Link>
+            )}
+          </div>
         }
       />
 

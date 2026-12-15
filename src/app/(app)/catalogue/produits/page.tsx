@@ -83,11 +83,23 @@ export default async function ProductsPage({ searchParams }: PageProps<"/catalog
         title="Produits"
         description="Base unique des produits vendus par TATI. Un produit ayant servi ne se supprime pas : il se désactive."
         actions={
-          can(me, "products", "create") && (
-            <Link href="/catalogue/produits/nouveau" className="btn btn-primary">
-              Nouveau produit
-            </Link>
-          )
+          <div className="flex flex-wrap gap-2">
+            {can(me, "products", "export") && (
+              <a href="/api/export/produits" className="btn btn-ghost">
+                Exporter (Excel)
+              </a>
+            )}
+            {can(me, "products", "create") && (
+              <>
+                <Link href="/catalogue/produits/import" className="btn btn-ghost">
+                  Importer
+                </Link>
+                <Link href="/catalogue/produits/nouveau" className="btn btn-primary">
+                  Nouveau produit
+                </Link>
+              </>
+            )}
+          </div>
         }
       />
       <form className="card mb-6 grid items-end gap-3 p-4 sm:grid-cols-[1fr_240px_160px_auto]">

@@ -57,9 +57,14 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/achats
         description="Fabricants et distributeurs auprès desquels TATI achète. Un fournisseur se désactive mais ne se supprime pas."
         actions={
           can(me, "purchases", "create") && (
-            <Link href="/achats/fournisseurs/nouveau" className="btn btn-primary">
-              Nouveau fournisseur
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <Link href="/achats/fournisseurs/import" className="btn btn-ghost">
+                Importer
+              </Link>
+              <Link href="/achats/fournisseurs/nouveau" className="btn btn-primary">
+                Nouveau fournisseur
+              </Link>
+            </div>
           )
         }
       />
