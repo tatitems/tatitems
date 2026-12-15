@@ -42,7 +42,7 @@ export const NAVIGATION: NavSection[] = [
       { label: "Commandes", href: "/ventes/commandes", module: "sales", phase: 4, ready: true },
       { label: "Livraisons", href: "/ventes/livraisons", module: "sales", phase: 4, ready: true },
       { label: "Retours", href: "/ventes/retours", module: "sales", phase: 4, ready: true },
-      { label: "Factures et avoirs", href: "/ventes/factures", module: "invoicing", phase: 5 },
+      { label: "Factures et avoirs", href: "/ventes/factures", module: "invoicing", phase: 5, ready: true },
     ],
   },
   {

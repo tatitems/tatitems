@@ -127,6 +127,7 @@ export async function cancelDelivery(tx: Tx, me: { id: string; name: string }, i
   const [d] = await tx.select().from(schema.delivery).where(eq(schema.delivery.id, id)).for("update");
   if (!d) throw new Error("Bon de livraison introuvable.");
   if (d.status === "cancelled") throw new Error("Ce bon est déjà annulé.");
+  if (d.invoiceId) throw new Error("Ce bon est repris par une facture : supprimez le brouillon, ou émettez un avoir si elle est validée.");
   const [ret] = await tx
     .select({ n: schema.customerReturn.number })
     .from(schema.customerReturn)

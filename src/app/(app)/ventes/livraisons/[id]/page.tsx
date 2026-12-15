@@ -175,6 +175,14 @@ export default async function DeliveryPage({ params }: PageProps<"/ventes/livrai
               </Link>
             </section>
           )}
+          {d.invoiceId && (
+            <p className="card p-4 text-sm text-text-2">
+              Facturé :{" "}
+              <Link href={`/ventes/factures/${d.invoiceId}`} className="text-accent">
+                voir la facture
+              </Link>
+            </p>
+          )}
           {returns.length > 0 && (
             <section className="card p-5">
               <h2 className="mb-3 font-medium">Retours</h2>

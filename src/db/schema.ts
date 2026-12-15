@@ -1150,6 +1150,8 @@ export const delivery = pgTable(
     status: text("status").notNull().default("delivered"),
     deliveryDate: date("delivery_date").notNull(),
     notes: text("notes").notNull().default(""),
+    /** Facture qui reprend ce bon (un bon n'est facturé qu'une fois). */
+    invoiceId: integer("invoice_id").references((): AnyPgColumn => salesInvoice.id),
     /** Bon signé par le client (photo ou scan). */
     signedKey: text("signed_key"),
     signedName: text("signed_name"),
@@ -1253,6 +1255,74 @@ export const customerReturnLine = pgTable(
     movementId: bigint("movement_id", { mode: "number" }).references(() => stockMovement.id),
   },
   (t) => [index("customer_return_line_return").on(t.returnId)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Facturation clients (SFD 10)                                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Facture client ou facture pro forma. Un brouillon n'a pas de numéro définitif : le numéro FAC (ou PRO)
+ * est attribué à la validation, sans trou (Q6). Une facture validée ne se modifie plus : on émet un avoir.
+ */
+export const salesInvoice = pgTable(
+  "sales_invoice",
+  {
+    id: serial("id").primaryKey(),
+    number: text("number").unique(), // FAC-2026-00001 ; vide tant que brouillon
+    /** invoice | proforma */
+    kind: text("kind").notNull().default("invoice"),
+    /** standard | deposit (acompte, sur mesure) | balance (solde, sur mesure) */
+    purpose: text("purpose").notNull().default("standard"),
+    /** draft | validated | sent | cancelled */
+    status: text("status").notNull().default("draft"),
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customer.id),
+    /** Commande d'origine pour un acompte ou un solde. */
+    orderId: integer("order_id").references(() => salesOrder.id),
+    /** Acompte repris dans une facture de solde. */
+    deductedById: integer("deducted_by_id").references((): AnyPgColumn => salesInvoice.id),
+    invoiceDate: date("invoice_date").notNull(),
+    dueDate: date("due_date").notNull(),
+    paymentTerms: text("payment_terms").notNull().default(""),
+    paymentMethod: text("payment_method").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    totalHt: numeric("total_ht", { precision: 14, scale: 2 }).notNull().default("0"),
+    totalTax: numeric("total_tax", { precision: 14, scale: 2 }).notNull().default("0"),
+    totalTtc: numeric("total_ttc", { precision: 14, scale: 2 }).notNull().default("0"),
+    paidAmount: numeric("paid_amount", { precision: 14, scale: 2 }).notNull().default("0"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+    validatedAt: ts("validated_at"),
+    validatedByName: text("validated_by_name"),
+    sentAt: ts("sent_at"),
+    cancelledAt: ts("cancelled_at"),
+    cancelReason: text("cancel_reason"),
+  },
+  (t) => [index("sales_invoice_customer").on(t.customerId), index("sales_invoice_status").on(t.status), index("sales_invoice_due").on(t.dueDate)],
+);
+
+export const salesInvoiceLine = pgTable(
+  "sales_invoice_line",
+  {
+    id: serial("id").primaryKey(),
+    invoiceId: integer("invoice_id")
+      .notNull()
+      .references(() => salesInvoice.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    productId: text("product_id").references(() => product.id),
+    orderLineId: integer("order_line_id").references(() => salesOrderLine.id),
+    designation: text("designation").notNull(),
+    quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
+    unitPrice: numeric("unit_price", { precision: 14, scale: 4 }).notNull(),
+    discountPct: numeric("discount_pct", { precision: 5, scale: 2 }).notNull().default("0"),
+    taxRate: numeric("tax_rate", { precision: 5, scale: 2 }).notNull(),
+    lineHt: numeric("line_ht", { precision: 14, scale: 2 }).notNull(),
+  },
+  (t) => [index("sales_invoice_line_invoice").on(t.invoiceId)],
 );
 
 /* ------------------------------------------------------------------ */

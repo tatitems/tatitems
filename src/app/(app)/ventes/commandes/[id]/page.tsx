@@ -14,6 +14,7 @@ import { quoteTotals } from "@/lib/quote";
 import { CUSTOM_STAGE, deliverable, depositAmount, needsDirection, SO_CANCELLABLE, SO_EDITABLE, SO_OPEN, type CustomStage, type SoStatus } from "@/lib/sales-order";
 import { thresholdValue } from "@/lib/settings";
 import { fmtQty } from "@/lib/stock-types";
+import { invoiceFromOrder } from "../../factures/actions";
 import { approveOrder, cancelOrder, finishProduction, recordBalance, recordDeposit, rejectOrder, startProduction, submitOrder } from "../actions";
 import { SoBadge } from "../so-badge";
 
@@ -225,6 +226,25 @@ export default async function OrderPage({ params }: PageProps<"/ventes/commandes
         </div>
 
         <aside className="flex flex-col gap-6">
+          {status !== "draft" && status !== "cancelled" && can(me, "invoicing", "create") && (
+            <section className="card p-5">
+              <h2 className="mb-1 font-medium">Facturation</h2>
+              <p className="mb-3 text-xs text-text-3">La facture reprend les bons de livraison.{custom ? " L'acompte se facture ici." : ""}</p>
+              <div className="flex flex-col gap-3">
+                <Link href={`/ventes/factures/nouvelle?client=${o.customerId}`} className="btn btn-ghost">
+                  Facturer des bons de livraison
+                </Link>
+                {custom && status === "confirmed" && (
+                  <ActionForm action={invoiceFromOrder.bind(null, id, "deposit")} submitLabel="Facture d'acompte (brouillon)" className="flex flex-col gap-3">
+                    {null}
+                  </ActionForm>
+                )}
+                <ActionForm action={invoiceFromOrder.bind(null, id, "proforma")} submitLabel="Facture pro forma (brouillon)" className="flex flex-col gap-3">
+                  {null}
+                </ActionForm>
+              </div>
+            </section>
+          )}
           {status === "draft" && edit && (
             <section className="card p-5">
               <h2 className="mb-1 font-medium">Confirmer la commande</h2>
