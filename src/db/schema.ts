@@ -1483,6 +1483,63 @@ export const activity = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* Décaissements fournisseurs (SFD 11)                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Paiement d'un fournisseur. Au-delà du seuil « supplier_payment », il attend la validation d'une autre personne
+ * que son auteur (séparation des tâches). Le montant est dans la devise des factures payées ; amount_mad sert à la trésorerie.
+ */
+export const supplierPayment = pgTable(
+  "supplier_payment",
+  {
+    id: serial("id").primaryKey(),
+    number: text("number").notNull().unique(), // PAF-AAAA-NNNNN
+    supplierId: text("supplier_id")
+      .notNull()
+      .references(() => supplier.id),
+    accountId: integer("account_id")
+      .notNull()
+      .references(() => paymentAccount.id),
+    method: text("method").notNull(),
+    currency: text("currency")
+      .notNull()
+      .references(() => currency.code),
+    exchangeRate: numeric("exchange_rate", { precision: 14, scale: 6 }).notNull(),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+    amountMad: numeric("amount_mad", { precision: 14, scale: 2 }).notNull(),
+    paymentDate: date("payment_date").notNull(),
+    reference: text("reference").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    /** pending (à valider) | paid | cancelled */
+    status: text("status").notNull(),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
+    decidedByName: text("decided_by_name"),
+    decidedAt: ts("decided_at"),
+    decisionNote: text("decision_note"),
+  },
+  (t) => [index("supplier_payment_supplier").on(t.supplierId), index("supplier_payment_account").on(t.accountId), index("supplier_payment_status").on(t.status)],
+);
+
+export const supplierPaymentAllocation = pgTable(
+  "supplier_payment_allocation",
+  {
+    id: serial("id").primaryKey(),
+    paymentId: integer("payment_id")
+      .notNull()
+      .references(() => supplierPayment.id, { onDelete: "cascade" }),
+    invoiceId: integer("invoice_id")
+      .notNull()
+      .references(() => supplierInvoice.id),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+  },
+  (t) => [index("supplier_payment_alloc_payment").on(t.paymentId), index("supplier_payment_alloc_invoice").on(t.invoiceId)],
+);
+
+/* ------------------------------------------------------------------ */
 /* Journal d'activité (SFD règle 10)                                   */
 /* ------------------------------------------------------------------ */
 

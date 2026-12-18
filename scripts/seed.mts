@@ -75,6 +75,7 @@ await db.transaction(async (tx) => {
       { code: "DIM", label: "Dossier d'import", prefix: "DIM" },
       { code: "DEP", label: "Charge", prefix: "DEP" },
       { code: "REC", label: "Reçu de paiement", prefix: "REC" },
+      { code: "PAF", label: "Paiement fournisseur", prefix: "PAF" },
       { code: "MVT", label: "Mouvement de stock", prefix: "MVT" },
       { code: "INV", label: "Inventaire", prefix: "INV" },
     ])
