@@ -1393,6 +1393,68 @@ export const paymentAllocation = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* CRM : prospects et opportunités (SFD 12.2, 12.3)                     */
+/* ------------------------------------------------------------------ */
+
+/** Personne ou établissement pas encore client. Aucune donnée de patient (Q8). */
+export const prospect = pgTable(
+  "prospect",
+  {
+    id: serial("id").primaryKey(),
+    /** Nom de la personne à contacter. */
+    name: text("name").notNull(),
+    establishment: text("establishment").notNull().default(""),
+    phone: text("phone").notNull().default(""),
+    email: text("email").notNull().default(""),
+    city: text("city").notNull().default(""),
+    /** Site, salon, recommandation, appel entrant… */
+    source: text("source").notNull().default(""),
+    need: text("need").notNull().default(""),
+    products: text("products").notNull().default(""),
+    salesRepId: text("sales_rep_id").references(() => user.id, { onDelete: "set null" }),
+    nextAction: text("next_action").notNull().default(""),
+    nextActionDate: date("next_action_date"),
+    /** Loi 09-08 : date du consentement (site, salon) et sa preuve. */
+    consentDate: date("consent_date"),
+    consentNote: text("consent_note").notNull().default(""),
+    /** open | converted | lost */
+    status: text("status").notNull().default("open"),
+    lostReason: text("lost_reason"),
+    customerId: text("customer_id").references(() => customer.id),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("prospect_status").on(t.status), index("prospect_next_action").on(t.nextActionDate)],
+);
+
+/** Opportunité commerciale d'un prospect ou d'un client. */
+export const opportunity = pgTable(
+  "opportunity",
+  {
+    id: serial("id").primaryKey(),
+    title: text("title").notNull(),
+    prospectId: integer("prospect_id").references(() => prospect.id),
+    customerId: text("customer_id").references(() => customer.id),
+    /** new | first_contact | need_identified | offer_sent | negotiation | won | lost */
+    stage: text("stage").notNull().default("new"),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull().default("0"),
+    probability: integer("probability").notNull().default(10),
+    expectedClose: date("expected_close"),
+    products: text("products").notNull().default(""),
+    salesRepId: text("sales_rep_id").references(() => user.id, { onDelete: "set null" }),
+    lostReason: text("lost_reason"),
+    closedAt: ts("closed_at"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("opportunity_stage").on(t.stage), index("opportunity_prospect").on(t.prospectId), index("opportunity_customer").on(t.customerId)],
+);
+
+/* ------------------------------------------------------------------ */
 /* Journal d'activité (SFD règle 10)                                   */
 /* ------------------------------------------------------------------ */
 

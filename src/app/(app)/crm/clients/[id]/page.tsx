@@ -6,6 +6,7 @@ import { db, schema } from "@/db";
 import { ActionForm } from "@/components/action-form";
 import { PageHeader } from "@/components/page-header";
 import { can, requirePermission } from "@/lib/authz";
+import { STAGES, type Stage } from "@/lib/crm";
 import { formatDateTime } from "@/lib/format";
 import { formatMoney } from "@/lib/purchase";
 import { QUOTE_STATUS, type QuoteStatus } from "@/lib/quote";
@@ -28,6 +29,7 @@ export default async function CustomerPage({ params }: PageProps<"/crm/clients/[
   if (!row) notFound();
   const { c } = row;
   const discount = c.discountPct != null ? Number(c.discountPct) : Number(row.catDiscount ?? 0);
+  const opps = await db.select().from(schema.opportunity).where(eq(schema.opportunity.customerId, id)).orderBy(desc(schema.opportunity.id)).limit(20);
   const commercial = can(me, "sales", "view")
     ? [
         ...(await db.select().from(schema.quote).where(eq(schema.quote.customerId, id)).orderBy(desc(schema.quote.id)).limit(10)).map((x) => ({ href: "/ventes/devis/" + x.id, number: x.number + (x.version > 1 ? " v" + x.version : ""), kind: "Devis", ttc: x.totalTtc, label: QUOTE_STATUS[x.status as QuoteStatus]?.label ?? x.status, at: x.createdAt })),
@@ -90,6 +92,31 @@ export default async function CustomerPage({ params }: PageProps<"/crm/clients/[
                       {r.kind} · {formatMoney(r.ttc, "MAD")}
                     </span>
                     <span className="badge">{r.label}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <section className="card p-5">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h2 className="font-medium">Opportunités</h2>
+              {can(me, "crm", "create") && (
+                <Link href={`/crm/opportunites/nouveau?client=${id}`} className="btn btn-ghost">
+                  Nouvelle opportunité
+                </Link>
+              )}
+            </div>
+            {opps.length === 0 ? (
+              <p className="text-sm text-text-3">Aucune opportunité.</p>
+            ) : (
+              <ul className="divide-y divide-line text-sm">
+                {opps.map((o) => (
+                  <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <Link href={`/crm/opportunites/${o.id}`} className="hover:text-accent">
+                      {o.title}
+                    </Link>
+                    <span className="text-text-2">{formatMoney(o.amount, "MAD")}</span>
+                    <span className="badge">{STAGES[o.stage as Stage]?.label ?? o.stage}</span>
                   </li>
                 ))}
               </ul>

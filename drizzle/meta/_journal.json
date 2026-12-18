@@ -127,6 +127,13 @@
       "when": 1797595657951,
       "tag": "0017_avoirs",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797600114966,
+      "tag": "0018_prospects_opportunites",
+      "breakpoints": true
     }
   ]
 }

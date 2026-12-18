@@ -1,6 +1,7 @@
 import { desc, like } from "drizzle-orm";
 import { z } from "zod";
-import { db, schema } from "@/db";
+import type { db } from "@/db";
+import * as schema from "@/db/schema";
 
 /** Règles de saisie d'un client, communes au formulaire et à l'import Excel. */
 const txt = (max: number) => z.string().trim().max(max, `${max} caractères au plus.`);
