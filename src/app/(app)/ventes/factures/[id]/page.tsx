@@ -79,9 +79,14 @@ export default async function InvoicePage({ params }: PageProps<"/ventes/facture
         actions={
           <>
             {!draft && (
-              <Link href={`/ventes/factures/${id}/imprimer`} className="btn btn-ghost" target="_blank">
-                Imprimer
-              </Link>
+              <>
+                <a href={`/api/factures/${id}/pdf`} className="btn btn-primary" target="_blank">
+                  Télécharger le PDF
+                </a>
+                <Link href={`/ventes/factures/${id}/imprimer`} className="btn btn-ghost" target="_blank">
+                  Imprimer
+                </Link>
+              </>
             )}
             <Link href="/ventes/factures" className="btn btn-ghost">
               Retour

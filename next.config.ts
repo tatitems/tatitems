@@ -8,6 +8,7 @@ const nextConfig: NextConfig = {
   // Photos et notices produits : 10 Mo par fichier (contrôlé dans lib/storage.ts).
   experimental: { serverActions: { bodySizeLimit: "12mb" } },
   output: "standalone", // image Docker légère pour le VPS
+  serverExternalPackages: ["playwright-core"],
   turbopack: {
     rules: {
       "*.css": {
