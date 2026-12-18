@@ -9,6 +9,7 @@ import { can, requirePermission } from "@/lib/authz";
 import { isClosed, STAGE_ORDER, STAGES, weighted, type Stage } from "@/lib/crm";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { formatMad } from "@/lib/pricing";
+import { ActivityList } from "../../activites/activity-list";
 import { moveOpportunityAction } from "../../prospects/actions";
 
 export const metadata: Metadata = { title: "Opportunité" };
@@ -90,6 +91,7 @@ export default async function OpportunityPage({ params }: PageProps<"/crm/opport
           )}
         </dl>
         <aside className="flex flex-col gap-6">
+          <ActivityList where={eq(schema.activity.opportunityId, id)} newHref={can(me, "crm", "create") ? `/crm/activites/nouveau?opportunite=${id}` : null} />
           {!done && can(me, "crm", "edit") && (
             <section className="card p-5">
               <h2 className="mb-3 font-medium">Changer d&apos;étape</h2>

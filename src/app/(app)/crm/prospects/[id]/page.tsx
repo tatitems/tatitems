@@ -9,6 +9,7 @@ import { can, requirePermission } from "@/lib/authz";
 import { PROSPECT_STATUS, STAGES, type ProspectStatus, type Stage } from "@/lib/crm";
 import { formatDateTime } from "@/lib/format";
 import { formatMad } from "@/lib/pricing";
+import { ActivityList } from "../../activites/activity-list";
 import { convertProspectAction, loseProspectAction } from "../actions";
 import { ProspectForm } from "../prospect-form";
 
@@ -52,6 +53,7 @@ export default async function ProspectPage({ params }: PageProps<"/crm/prospects
       <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
         <div className="flex min-w-0 flex-col gap-6">
           {status === "converted" ? <p className="card p-5 text-sm text-text-2">Ce prospect est devenu client : sa fiche se modifie côté client.</p> : can(me, "crm", "edit") && <ProspectForm p={p} />}
+          <ActivityList where={eq(schema.activity.prospectId, id)} newHref={can(me, "crm", "create") ? `/crm/activites/nouveau?prospect=${id}` : null} />
           <section>
             <p className="eyebrow mb-3">Opportunités</p>
             <div className="card overflow-x-auto">

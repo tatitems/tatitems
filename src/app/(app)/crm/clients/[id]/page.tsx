@@ -7,6 +7,7 @@ import { ActionForm } from "@/components/action-form";
 import { PageHeader } from "@/components/page-header";
 import { can, requirePermission } from "@/lib/authz";
 import { STAGES, type Stage } from "@/lib/crm";
+import { ActivityList } from "../../activites/activity-list";
 import { formatDateTime } from "@/lib/format";
 import { formatMoney } from "@/lib/purchase";
 import { QUOTE_STATUS, type QuoteStatus } from "@/lib/quote";
@@ -97,6 +98,7 @@ export default async function CustomerPage({ params }: PageProps<"/crm/clients/[
               </ul>
             )}
           </section>
+          <ActivityList where={eq(schema.activity.customerId, id)} newHref={can(me, "crm", "create") ? `/crm/activites/nouveau?client=${id}` : null} />
           <section className="card p-5">
             <div className="mb-2 flex items-center justify-between gap-2">
               <h2 className="font-medium">Opportunités</h2>

@@ -1455,6 +1455,34 @@ export const opportunity = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* CRM : activités (SFD 12.4)                                           */
+/* ------------------------------------------------------------------ */
+
+/** Appel, email, rendez-vous, visite, relance, note, tâche ou inscription à une formation, avec rappel à une date. */
+export const activity = pgTable(
+  "activity",
+  {
+    id: serial("id").primaryKey(),
+    /** call | email | meeting | visit | followup | note | task | training */
+    type: text("type").notNull(),
+    subject: text("subject").notNull(),
+    notes: text("notes").notNull().default(""),
+    dueDate: date("due_date").notNull(),
+    prospectId: integer("prospect_id").references(() => prospect.id),
+    customerId: text("customer_id").references(() => customer.id),
+    opportunityId: integer("opportunity_id").references(() => opportunity.id),
+    assignedToId: text("assigned_to_id").references(() => user.id, { onDelete: "set null" }),
+    /** open | done | cancelled */
+    status: text("status").notNull().default("open"),
+    doneAt: ts("done_at"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdByName: text("created_by_name").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("activity_due").on(t.status, t.dueDate), index("activity_prospect").on(t.prospectId), index("activity_customer").on(t.customerId)],
+);
+
+/* ------------------------------------------------------------------ */
 /* Journal d'activité (SFD règle 10)                                   */
 /* ------------------------------------------------------------------ */
 

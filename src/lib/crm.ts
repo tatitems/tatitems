@@ -32,3 +32,19 @@ export const weighted = (amount: number, probability: number) => Math.round(amou
 
 /** Une opportunité gagnée passe à 100 %, perdue à 0 % ; sinon la probabilité de l'étape sert de valeur par défaut. */
 export const probabilityFor = (stage: Stage, current?: number) => (stage === "won" || stage === "lost" || current == null ? STAGES[stage].probability : current);
+
+export const ACTIVITY_TYPE = {
+  call: "Appel",
+  email: "Email",
+  meeting: "Rendez-vous",
+  visit: "Visite",
+  followup: "Relance",
+  note: "Note",
+  task: "Tâche",
+  training: "Inscription à une formation",
+} as const;
+export type ActivityType = keyof typeof ACTIVITY_TYPE;
+export const isActivityType = (t: string): t is ActivityType => t in ACTIVITY_TYPE;
+
+/** Une activité ouverte dont la date est passée est en retard ; « aujourd'hui » n'est pas en retard. */
+export const activityState = (a: { status: string; dueDate: string }, today: string) => (a.status !== "open" ? a.status : a.dueDate < today ? "overdue" : a.dueDate === today ? "today" : "upcoming");

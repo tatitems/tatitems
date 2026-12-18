@@ -76,3 +76,13 @@ describe("prospects et pipeline", () => {
     await db.transaction((tx) => createProspect(tx, me, { ...base, name: "Dr Z bis", phone: "0699999999", email: "" }));
   });
 });
+
+import { activityState } from "@/lib/crm";
+describe("activités", () => {
+  it("état d'après la date et le statut", () => {
+    expect(activityState({ status: "open", dueDate: "2026-12-17" }, "2026-12-18")).toBe("overdue");
+    expect(activityState({ status: "open", dueDate: "2026-12-18" }, "2026-12-18")).toBe("today");
+    expect(activityState({ status: "open", dueDate: "2026-12-19" }, "2026-12-18")).toBe("upcoming");
+    expect(activityState({ status: "done", dueDate: "2026-12-01" }, "2026-12-18")).toBe("done");
+  });
+});
