@@ -123,3 +123,14 @@ describe("demande du site", () => {
     expect(again.need).toMatch(/Doublon possible/);
   });
 });
+
+describe("inscription formation du site", () => {
+  it("crée un prospect et une activité formation", async () => {
+    const input = siteRequestSchema.parse({ kind: "formation", formation: "Accréditation CPMH Brasília", name: "Dr Form", phone: "0655443322", consent: true });
+    const p = await receiveSiteRequest(db as never, input, "2026-12-18");
+    expect([p.source, p.nextAction]).toEqual(["site (formation)", "Rappeler pour l'inscription"]);
+    expect(p.need).toMatch(/Inscription : Accréditation CPMH Brasília/);
+    const [a] = await db.select().from(schema.activity).where(eq(schema.activity.prospectId, p.id));
+    expect([a.type, a.subject]).toEqual(["training", "Inscription à une formation : Accréditation CPMH Brasília"]);
+  });
+});

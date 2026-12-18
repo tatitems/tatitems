@@ -37,7 +37,7 @@ export async function POST(req: Request) {
   if (!p.success) return json(422, { ok: false, message: p.error.issues[0]?.message ?? "Demande invalide." });
   const prospect = await db.transaction(async (tx) => {
     const r = await receiveSiteRequest(tx, p.data, todayMorocco());
-    await writeAudit(tx, null, { action: "create", entity: "prospect", entityId: String(r.id), summary: `Demande de devis reçue du site : ${r.establishment || r.name}` });
+    await writeAudit(tx, null, { action: "create", entity: "prospect", entityId: String(r.id), summary: `${p.data.kind === "formation" ? "Inscription à une formation" : "Demande de devis"} reçue du site : ${r.establishment || r.name}` });
     return r;
   });
   return json(201, { ok: true, id: prospect.id });
