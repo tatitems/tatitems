@@ -1,0 +1,36 @@
+diff --git a/js/main.js b/js/main.js
+index 81b6cce..f6374fd 100644
+--- a/js/main.js
++++ b/js/main.js
+@@ -9,6 +9,9 @@
+   /* Brochure PDFs (to update the brochure, replace these two files; keep the names) */
+   var BROCHURE = { fr: "assets/docs/TATI-Brochure-FR.pdf", en: "assets/docs/TATI-Brochure-EN.pdf" };
+   var FORM_ENDPOINT = "https://formsubmit.co/ajax/" + EMAIL;
++  /* Copie de chaque demande de devis dans le TMS (prospect + rappel). Échec silencieux : le courriel ci-dessous reste la voie principale. */
++  var TMS_ENDPOINT = "https://tms.tatitems.tech/api/site/demande";
++  var TMS_KEY = "COLLER_ICI_SITE_API_KEY";
+ 
+   /* ---------------- Testimonials (home page) ----------------
+      Add ONLY real testimonials, with the practitioner's written consent. The section stays hidden
+@@ -877,6 +880,21 @@
+       window.location.href = "mailto:" + EMAIL + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(lines.join("\n"));
+     }
+     if (f._honey && f._honey.value) return;            // filled by a bot: ignore
++    if (window.fetch && TMS_KEY.indexOf("COLLER") !== 0) {
++      try {
++        fetch(TMS_ENDPOINT, {
++          method: "POST",
++          headers: { "Content-Type": "application/json", "x-site-key": TMS_KEY },
++          keepalive: true,
++          body: JSON.stringify({
++            name: name, clinic: f.clinic.value.trim(), email: email, phone: f.phone.value.trim(), city: f.city.value.trim(),
++            message: f.message.value.trim(),
++            items: items.map(function (x) { return { name: x.fr, qty: x.qty || 1 }; }),
++            consent: true
++          })
++        }).catch(function () {});
++      } catch (err) {}
++    }
+     if (!FORM_ENDPOINT || !window.fetch) { viaMail(); return; }
+     var btn = form.querySelector('button[type="submit"]');
+     if (btn) { btn.disabled = true; btn.classList.add("is-loading"); btn.setAttribute("aria-busy", "true"); }
