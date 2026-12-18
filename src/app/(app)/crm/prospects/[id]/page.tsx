@@ -9,6 +9,7 @@ import { can, requirePermission } from "@/lib/authz";
 import { PROSPECT_STATUS, STAGES, type ProspectStatus, type Stage } from "@/lib/crm";
 import { formatDateTime } from "@/lib/format";
 import { formatMad } from "@/lib/pricing";
+import { PrivacyPanel } from "../../privacy-panel";
 import { ActivityList } from "../../activites/activity-list";
 import { convertProspectAction, loseProspectAction } from "../actions";
 import { ProspectForm } from "../prospect-form";
@@ -111,6 +112,7 @@ export default async function ProspectPage({ params }: PageProps<"/crm/prospects
               </ActionForm>
             </details>
           )}
+          <PrivacyPanel kind="prospect" id={String(id)} canExport={can(me, "crm", "export")} canErase={can(me, "crm", "delete")} />
           <section className="card p-5">
             <h2 className="mb-3 font-medium">Historique</h2>
             <ul className="flex flex-col gap-3 text-sm">

@@ -86,3 +86,24 @@ describe("activités", () => {
     expect(activityState({ status: "done", dueDate: "2026-12-01" }, "2026-12-18")).toBe("done");
   });
 });
+
+import { anonymizeCustomer, anonymizeProspect, exportPersonData } from "@/lib/privacy";
+describe("loi 09-08", () => {
+  it("export, puis anonymisation du prospect et du client", async () => {
+    const [p] = await db.insert(schema.prospect).values({ name: "Dr Privé", phone: "0600000001", email: "p@x.ma", city: "Fès", createdByName: "T" }).returning();
+    await db.insert(schema.activity).values({ type: "call", subject: "Appeler Dr Privé", notes: "tél perso", dueDate: "2026-12-20", prospectId: p.id, createdByName: "T" });
+    const ex = await exportPersonData(db as never, "prospect", String(p.id));
+    expect(ex.activites).toHaveLength(1);
+    await anonymizeProspect(db as never, p.id);
+    const [after] = await db.select().from(schema.prospect).where(eq(schema.prospect.id, p.id));
+    expect([after.name, after.phone, after.email, after.status]).toEqual(["Anonymisé", "", "", "lost"]);
+    const [act] = await db.select().from(schema.activity).where(eq(schema.activity.prospectId, p.id));
+    expect([act.subject, act.notes]).toEqual(["Activité anonymisée", ""]);
+    await expect(anonymizeProspect(db as never, p.id)).rejects.toThrow(/déjà/);
+
+    await db.insert(schema.customer).values({ id: "cp", code: "CLI-PRIV", name: "Cabinet X", contactName: "Dr Y", phone: "0611", email: "c@x.ma", address: "rue 1" });
+    await anonymizeCustomer(db as never, "cp");
+    const [c] = await db.select().from(schema.customer).where(eq(schema.customer.id, "cp"));
+    expect([c.name, c.contactName, c.phone, c.email, c.address, c.active]).toEqual(["Cabinet X", "Anonymisé", "", "", "", false]);
+  });
+});

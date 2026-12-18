@@ -7,6 +7,7 @@ import { ActionForm } from "@/components/action-form";
 import { PageHeader } from "@/components/page-header";
 import { can, requirePermission } from "@/lib/authz";
 import { STAGES, type Stage } from "@/lib/crm";
+import { PrivacyPanel } from "../../privacy-panel";
 import { ActivityList } from "../../activites/activity-list";
 import { formatDateTime } from "@/lib/format";
 import { formatMoney } from "@/lib/purchase";
@@ -146,6 +147,7 @@ export default async function CustomerPage({ params }: PageProps<"/crm/clients/[
               ))}
             </ul>
           </section>
+        <PrivacyPanel kind="customer" id={id} canExport={can(me, "crm", "export")} canErase={can(me, "crm", "delete")} />
         </aside>
       </div>
     </>
