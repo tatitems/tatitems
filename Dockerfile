@@ -23,6 +23,7 @@ RUN apk add --no-cache chromium font-noto
 ENV CHROMIUM_PATH=/usr/bin/chromium
 RUN addgroup -S tms && adduser -S tms -G tms && mkdir -p /data/uploads && chown tms:tms /data/uploads
 COPY --from=build --chown=tms:tms /app/.next/standalone ./
+COPY --from=build --chown=tms:tms /app/node_modules/playwright-core ./node_modules/playwright-core
 COPY --from=build --chown=tms:tms /app/.next/static ./.next/static
 COPY --from=build --chown=tms:tms /app/public ./public
 USER tms
