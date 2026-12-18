@@ -24,6 +24,7 @@ beforeAll(async () => {
   await db.insert(schema.documentType).values([
     { code: "FAC", label: "Facture", prefix: "FAC" },
     { code: "PRO", label: "Pro forma", prefix: "PRO" },
+    { code: "AV", label: "Avoir", prefix: "AV" },
   ]);
   await db.insert(schema.taxRate).values({ id: "TVA20", label: "TVA", rate: "20" });
   await db.insert(schema.unit).values({ code: "PCE", label: "Pièce" });
@@ -119,5 +120,25 @@ describe("bon facturé", () => {
   it("un bon repris par une facture ne s'annule pas", async () => {
     const { cancelDelivery } = await import("@/lib/delivery");
     await expect(db.transaction((tx) => cancelDelivery(tx, me, stdDelivery, "test"))).rejects.toThrow(/repris par une facture/);
+  });
+});
+
+describe("avoirs", () => {
+  it("avoir partiel puis total : reste à payer, quantités plafonnées, facture annulée", async () => {
+    const { createCreditNote, creditableLines } = await import("@/lib/sales-invoice");
+    const [inv] = await db.select().from(schema.salesInvoice).where(eq(schema.salesInvoice.number, "FAC-" + today.slice(0, 4) + "-00001"));
+    const [line] = await creditableLines(db as never, inv.id);
+    expect(line.left).toBe(4);
+    const a = await db.transaction((tx) => createCreditNote(tx, me, { invoiceId: inv.id, date: today, reason: "1 retourné", lines: [{ lineId: line.id, quantity: 1 }] }));
+    expect(a.creditNote.number).toMatch(/^AV-\d{4}-00001$/);
+    expect(Number(a.creditNote.totalTtc)).toBe(108);
+    expect(a.cancelled).toBe(false);
+    const [mid] = await db.select().from(schema.salesInvoice).where(eq(schema.salesInvoice.id, inv.id));
+    expect(Number(mid.paidAmount)).toBe(108);
+    await expect(db.transaction((tx) => createCreditNote(tx, me, { invoiceId: inv.id, date: today, reason: "x", lines: [{ lineId: line.id, quantity: 4 }] }))).rejects.toThrow(/restent créditables/);
+    const b = await db.transaction((tx) => createCreditNote(tx, me, { invoiceId: inv.id, date: today, reason: "reste", lines: [{ lineId: line.id, quantity: 3 }] }));
+    expect(b.cancelled).toBe(true);
+    const [end] = await db.select().from(schema.salesInvoice).where(eq(schema.salesInvoice.id, inv.id));
+    expect(end.status).toBe("cancelled");
   });
 });

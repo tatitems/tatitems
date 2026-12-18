@@ -9,6 +9,7 @@ import { can, requirePermission } from "@/lib/authz";
 import { RETURN_STATUS, type ReturnStatus } from "@/lib/customer-return";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { fmtQty } from "@/lib/stock-types";
+import { creditFromReturn } from "../../factures/actions";
 import { cancelReturnAction, decideReturnAction } from "../actions";
 
 export const metadata: Metadata = { title: "Retour client" };
@@ -34,6 +35,7 @@ export default async function ReturnPage({ params }: PageProps<"/ventes/retours/
     .leftJoin(schema.stockMovement, eq(schema.stockMovement.id, schema.customerReturnLine.movementId))
     .where(eq(schema.customerReturnLine.returnId, id))
     .orderBy(asc(schema.customerReturnLine.id));
+  const [credit] = await db.select({ id: schema.salesInvoice.id, number: schema.salesInvoice.number }).from(schema.salesInvoice).where(and(eq(schema.salesInvoice.returnId, id), eq(schema.salesInvoice.kind, "credit_note")));
   const history = await db.select().from(schema.auditLog).where(and(eq(schema.auditLog.entity, "customer_return"), eq(schema.auditLog.entityId, String(id)))).orderBy(desc(schema.auditLog.at)).limit(30);
 
   return (
@@ -116,9 +118,27 @@ export default async function ReturnPage({ params }: PageProps<"/ventes/retours/
               </tbody>
             </table>
           </div>
-          {status === "accepted" && <p className="card p-4 text-sm text-text-2">L&apos;avoir correspondant s&apos;émettra depuis le module Factures et avoirs (phase 5). Les produits restent en Quarantaine : libérez-les, remettez-les en vente ou mettez-les au rebut depuis la page Quarantaine.</p>}
+          {status === "accepted" && credit && (
+            <p className="card p-4 text-sm text-text-2">
+              Avoir émis :{" "}
+              <Link href={`/ventes/factures/${credit.id}`} className="font-mono text-accent">
+                {credit.number}
+              </Link>
+              . Les produits restent en Quarantaine : libérez-les, remettez-les en vente ou mettez-les au rebut depuis la page Quarantaine.
+            </p>
+          )}
+          {status === "accepted" && !credit && <p className="card p-4 text-sm text-text-2">Émettez l&apos;avoir depuis le panneau à droite (si le bon est facturé). Les produits restent en Quarantaine : libérez-les, remettez-les en vente ou mettez-les au rebut depuis la page Quarantaine.</p>}
         </div>
         <aside className="flex flex-col gap-6">
+          {status === "accepted" && !credit && can(me, "invoicing", "validate") && (
+            <section className="card p-5">
+              <h2 className="mb-1 font-medium">Avoir</h2>
+              <p className="mb-3 text-xs text-text-3">Crédite, sur la facture du bon d&apos;origine, les quantités retournées.</p>
+              <ActionForm action={creditFromReturn.bind(null, id)} submitLabel="Émettre l'avoir" confirm="Émettre l'avoir de ce retour ?" className="flex flex-col gap-3">
+                {null}
+              </ActionForm>
+            </section>
+          )}
           {status === "received" && can(me, "sales", "validate") && (
             <section className="card p-5">
               <h2 className="mb-1 font-medium">Décision de la direction</h2>

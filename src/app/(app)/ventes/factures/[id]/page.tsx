@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, desc, eq } from "drizzle-orm";
-import { db, schema } from "@/db";
+import { db, schema, type Tx } from "@/db";
+import { creditableLines } from "@/lib/sales-invoice";
 import { ActionForm, Field, TextAreaField } from "@/components/action-form";
 import { PageHeader } from "@/components/page-header";
 import { can, requirePermission } from "@/lib/authz";
@@ -11,7 +12,7 @@ import { KIND_LABEL, PURPOSE_LABEL } from "@/lib/invoice-rules";
 import { todayMorocco } from "@/lib/lots";
 import { formatMad } from "@/lib/pricing";
 import { quoteTotals } from "@/lib/quote";
-import { deleteDraftAction, saveInvoiceDraft, sendInvoiceAction, validateInvoiceAction } from "../actions";
+import { deleteDraftAction, issueCreditNote, saveInvoiceDraft, sendInvoiceAction, validateInvoiceAction } from "../actions";
 import { InvoiceBadge } from "../invoice-badge";
 
 export const metadata: Metadata = { title: "Facture" };
@@ -41,17 +42,29 @@ export default async function InvoicePage({ params }: PageProps<"/ventes/facture
   const today = todayMorocco();
   const draft = i.status === "draft";
   const proforma = i.kind === "proforma";
+  const credit = i.kind === "credit_note";
+  const [origin] = i.originId ? await db.select({ number: schema.salesInvoice.number }).from(schema.salesInvoice).where(eq(schema.salesInvoice.id, i.originId)) : [];
+  const credits = i.kind === "invoice" ? await db.select({ id: schema.salesInvoice.id, number: schema.salesInvoice.number, ttc: schema.salesInvoice.totalTtc }).from(schema.salesInvoice).where(and(eq(schema.salesInvoice.originId, id), eq(schema.salesInvoice.kind, "credit_note"))).orderBy(asc(schema.salesInvoice.id)) : [];
+  const creditable = i.kind === "invoice" && (i.status === "validated" || i.status === "sent") && can(me, "invoicing", "validate") ? (await creditableLines(db as unknown as Tx, id)).filter((l) => l.left > 0) : [];
 
   return (
     <>
       <PageHeader
-        eyebrow={proforma ? KIND_LABEL.proforma : (PURPOSE_LABEL[i.purpose] || "Facture")}
+        eyebrow={i.kind !== "invoice" ? KIND_LABEL[i.kind] : PURPOSE_LABEL[i.purpose] || "Facture"}
         title={i.number ?? "Brouillon"}
         description={
           <>
             <Link href={`/crm/clients/${customer.id}`} className="hover:text-accent">
               {customer.name}
             </Link>{" "}
+            {origin && (
+              <>
+                ·{" "}
+                <Link href={`/ventes/factures/${i.originId}`} className="hover:text-accent">
+                  sur {origin.number}
+                </Link>{" "}
+              </>
+            )}
             {row.order && (
               <>
                 ·{" "}
@@ -85,7 +98,7 @@ export default async function InvoicePage({ params }: PageProps<"/ventes/facture
             </div>
             <div>
               <dt className="text-text-3">Échéance</dt>
-              <dd>{proforma ? "—" : formatDate(i.dueDate)}</dd>
+              <dd>{proforma || credit ? "—" : formatDate(i.dueDate)}</dd>
             </div>
             <div>
               <dt className="text-text-3">Bons de livraison</dt>
@@ -166,11 +179,11 @@ export default async function InvoicePage({ params }: PageProps<"/ventes/facture
                   </td>
                   <td className="text-right">{formatMad(totals.ttc)}</td>
                 </tr>
-                {!draft && !proforma && (
+                {!draft && !proforma && !credit && (
                   <>
                     <tr>
                       <td colSpan={5} className="text-right text-text-3">
-                        Déjà encaissé
+                        Réglé (paiements et avoirs)
                       </td>
                       <td className="text-right">{formatMad(i.paidAmount)}</td>
                     </tr>
@@ -187,7 +200,7 @@ export default async function InvoicePage({ params }: PageProps<"/ventes/facture
           </div>
         </div>
         <aside className="flex flex-col gap-6">
-          {(i.status === "validated" || i.status === "sent") && !proforma && Number(i.totalTtc) - Number(i.paidAmount) > 0.004 && can(me, "payments", "create") && (
+          {(i.status === "validated" || i.status === "sent") && i.kind === "invoice" && Number(i.totalTtc) - Number(i.paidAmount) > 0.004 && can(me, "payments", "create") && (
             <section className="card p-5">
               <h2 className="mb-1 font-medium">Encaissement</h2>
               <p className="mb-3 text-xs text-text-3">Reste à payer : {formatMad(Number(i.totalTtc) - Number(i.paidAmount))}.</p>
@@ -195,6 +208,33 @@ export default async function InvoicePage({ params }: PageProps<"/ventes/facture
                 Enregistrer un paiement
               </Link>
             </section>
+          )}
+          {credits.length > 0 && (
+            <section className="card p-5">
+              <h2 className="mb-3 font-medium">Avoirs</h2>
+              <ul className="flex flex-col gap-2 text-sm">
+                {credits.map((x) => (
+                  <li key={x.id} className="flex items-center justify-between gap-2">
+                    <Link href={`/ventes/factures/${x.id}`} className="font-mono hover:text-accent">
+                      {x.number}
+                    </Link>
+                    <span>{formatMad(x.ttc)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {creditable.length > 0 && (
+            <details className="card p-5">
+              <summary className="cursor-pointer font-medium">Émettre un avoir</summary>
+              <p className="mt-2 text-xs text-text-3">Indiquez la quantité à créditer par ligne. L&apos;avoir vient en déduction du reste à payer.</p>
+              <ActionForm action={issueCreditNote.bind(null, id)} submitLabel="Émettre l'avoir" confirm="Émettre cet avoir ? Il est numéroté et ne se modifie plus." className="mt-3 flex flex-col gap-3">
+                {creditable.map((l) => (
+                  <Field key={l.id} name={`qty-${l.id}`} label={`${l.designation} · créditable ${l.left}`} inputMode="decimal" />
+                ))}
+                <Field name="reason" label="Motif de l'avoir" required maxLength={300} />
+              </ActionForm>
+            </details>
           )}
           {pays.length > 0 && (
             <section className="card p-5">
@@ -232,7 +272,7 @@ export default async function InvoicePage({ params }: PageProps<"/ventes/facture
               </ActionForm>
             </section>
           )}
-          {i.status === "validated" && !proforma && can(me, "invoicing", "edit") && (
+          {i.status === "validated" && i.kind === "invoice" && can(me, "invoicing", "edit") && (
             <section className="card p-5">
               <h2 className="mb-1 font-medium">Envoi au client</h2>
               <p className="mb-3 text-xs text-text-3">Imprimez ou enregistrez le PDF, envoyez-le, puis marquez la facture envoyée.</p>

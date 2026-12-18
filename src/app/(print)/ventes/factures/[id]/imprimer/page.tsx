@@ -28,7 +28,8 @@ export default async function PrintInvoicePage({ params }: PageProps<"/ventes/fa
   const t = quoteTotals(lines.map((l) => ({ quantity: Number(l.quantity), unitPrice: Number(l.unitPrice), discountPct: Number(l.discountPct), taxRate: Number(l.taxRate) })));
   const date = (x: string) => new Intl.DateTimeFormat("fr-MA", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(`${x}T00:00:00Z`));
   const proforma = i.kind === "proforma";
-  const title = proforma ? KIND_LABEL.proforma : PURPOSE_LABEL[i.purpose] || "Facture";
+  const credit = i.kind === "credit_note";
+  const title = i.kind !== "invoice" ? KIND_LABEL[i.kind] : PURPOSE_LABEL[i.purpose] || "Facture";
   const refs = [row.order && `Commande ${row.order}`, dels.length > 0 && `Bon(s) de livraison ${dels.map((d) => d.number).join(", ")}`].filter(Boolean).join(" · ");
 
   return (
@@ -50,7 +51,7 @@ export default async function PrintInvoicePage({ params }: PageProps<"/ventes/fa
           <h1 className="text-2xl font-semibold">{title}</h1>
           <p className="mt-1 font-mono text-base">{i.number}</p>
           <p className="mt-3">Date : {date(i.invoiceDate)}</p>
-          {!proforma && <p>Échéance : {date(i.dueDate)}</p>}
+          {!proforma && !credit && <p>Échéance : {date(i.dueDate)}</p>}
         </div>
       </header>
       <section className="my-6 flex justify-between gap-8">
@@ -104,15 +105,15 @@ export default async function PrintInvoicePage({ params }: PageProps<"/ventes/fa
           <span>Total TTC</span>
           <span>{formatMad(t.ttc)}</span>
         </p>
-        {!proforma && Number(i.paidAmount) > 0 && (
+        {i.kind === "invoice" && Number(i.paidAmount) > 0 && (
           <p className="flex justify-between text-[#555]">
-            <span>Déjà réglé</span>
+            <span>Réglé (paiements et avoirs)</span>
             <span>{formatMad(i.paidAmount)}</span>
           </p>
         )}
       </section>
       <p className="mt-6">
-        Arrêtée la présente {proforma ? "pro forma" : "facture"} à la somme de : <strong>{amountInWords(t.ttc)}</strong> TTC.
+        Arrêté {proforma ? "la présente pro forma" : credit ? "le présent avoir" : "la présente facture"} à la somme de : <strong>{amountInWords(t.ttc)}</strong> TTC.
       </p>
       {(i.paymentTerms || i.paymentMethod) && <p className="mt-3">Paiement : {[i.paymentTerms, i.paymentMethod].filter(Boolean).join(" · ")}</p>}
       {co?.rib && (

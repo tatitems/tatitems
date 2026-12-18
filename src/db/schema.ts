@@ -1283,6 +1283,9 @@ export const salesInvoice = pgTable(
     orderId: integer("order_id").references(() => salesOrder.id),
     /** Acompte repris dans une facture de solde. */
     deductedById: integer("deducted_by_id").references((): AnyPgColumn => salesInvoice.id),
+    /** Avoir : facture d'origine, et retour client qui l'a motivé. */
+    originId: integer("origin_id").references((): AnyPgColumn => salesInvoice.id),
+    returnId: integer("return_id").references(() => customerReturn.id),
     invoiceDate: date("invoice_date").notNull(),
     dueDate: date("due_date").notNull(),
     paymentTerms: text("payment_terms").notNull().default(""),
@@ -1315,6 +1318,8 @@ export const salesInvoiceLine = pgTable(
     position: integer("position").notNull(),
     productId: text("product_id").references(() => product.id),
     orderLineId: integer("order_line_id").references(() => salesOrderLine.id),
+    /** Avoir : ligne de la facture d'origine créditée. */
+    creditedLineId: integer("credited_line_id").references((): AnyPgColumn => salesInvoiceLine.id),
     designation: text("designation").notNull(),
     quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
     unitPrice: numeric("unit_price", { precision: 14, scale: 4 }).notNull(),

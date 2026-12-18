@@ -7,7 +7,7 @@ import { assertPermission } from "@/lib/authz";
 import { writeAudit } from "@/lib/audit";
 import { failure, type ActionState } from "@/lib/action-state";
 import { todayMorocco } from "@/lib/lots";
-import { createDeposit, createFromDeliveries, createProforma, deleteDraft, markInvoiceSent, saveDraft, validateInvoice } from "@/lib/sales-invoice";
+import { createCreditFromReturn, createCreditNote, createDeposit, createFromDeliveries, createProforma, deleteDraft, markInvoiceSent, saveDraft, validateInvoice } from "@/lib/sales-invoice";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "");
 const date = z.iso.date("Date invalide.");
@@ -112,4 +112,49 @@ export async function deleteDraftAction(id: number, _: ActionState, _form: FormD
     return failure(e);
   }
   redirect("/ventes/factures");
+}
+
+/** Avoir sur une facture : champs « qty-<ligne> » (quantités à créditer) et « reason ». */
+export async function issueCreditNote(invoiceId: number, _: ActionState, form: FormData): Promise<ActionState> {
+  let newId = 0;
+  try {
+    const me = await assertPermission("invoicing", "validate");
+    const reason = s(form, "reason").trim();
+    if (reason.length < 3) return { ok: false, message: "Vérifiez les champs signalés.", fieldErrors: { reason: "Indiquez le motif de l'avoir." } };
+    const lines: { lineId: number; quantity: number }[] = [];
+    for (const [k, v] of form.entries()) {
+      if (!k.startsWith("qty-") || !String(v).trim()) continue;
+      const quantity = Number(String(v).replace(",", "."));
+      if (!(quantity > 0)) return { ok: false, message: "Une quantité à créditer est invalide." };
+      lines.push({ lineId: Number(k.slice(4)), quantity });
+    }
+    await db.transaction(async (tx) => {
+      const r = await createCreditNote(tx, me, { invoiceId, date: todayMorocco(), reason, lines });
+      newId = r.creditNote.id;
+      await writeAudit(tx, me, { action: "create", entity: "sales_invoice", entityId: String(newId), summary: `Avoir ${r.creditNote.number} de ${r.creditNote.totalTtc} MAD TTC sur ${r.invoice.number}${r.cancelled ? ", facture annulée par avoir" : ""} : ${reason.slice(0, 200)}` });
+    });
+    revalidatePath("/ventes", "layout");
+    revalidatePath("/finance", "layout");
+  } catch (e) {
+    return failure(e);
+  }
+  redirect(`/ventes/factures/${newId}`);
+}
+
+/** Avoir d'un retour accepté, depuis la fiche du retour. */
+export async function creditFromReturn(returnId: number, _: ActionState, _form: FormData): Promise<ActionState> {
+  let newId = 0;
+  try {
+    const me = await assertPermission("invoicing", "validate");
+    await db.transaction(async (tx) => {
+      const r = await createCreditFromReturn(tx, me, returnId, todayMorocco());
+      newId = r.creditNote.id;
+      await writeAudit(tx, me, { action: "create", entity: "sales_invoice", entityId: String(newId), summary: `Avoir ${r.creditNote.number} de ${r.creditNote.totalTtc} MAD TTC sur ${r.invoice.number}, depuis un retour accepté` });
+    });
+    revalidatePath("/ventes", "layout");
+    revalidatePath("/finance", "layout");
+  } catch (e) {
+    return failure(e);
+  }
+  redirect(`/ventes/factures/${newId}`);
 }

@@ -94,3 +94,23 @@ export function amountInWords(amount: number, unit = "dirham", sub = "centime"):
   if (frac) s += ` et ${integerInWords(frac)} ${plural(frac, sub)}`;
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
+
+/**
+ * Avoir d'un retour : répartit les quantités retournées (par produit) sur les lignes de la facture,
+ * dans l'ordre, sans dépasser ce qui reste créditable sur chaque ligne.
+ */
+export function creditQuantities(returned: { productId: string; quantity: number }[], lines: { id: number; productId: string | null; left: number }[]) {
+  const want = new Map<string, number>();
+  for (const r of returned) want.set(r.productId, Math.round(((want.get(r.productId) ?? 0) + r.quantity) * 1000) / 1000);
+  const out: { lineId: number; quantity: number }[] = [];
+  for (const l of lines) {
+    const need = l.productId ? want.get(l.productId) ?? 0 : 0;
+    const q = Math.round(Math.min(need, l.left) * 1000) / 1000;
+    if (q > 0) {
+      out.push({ lineId: l.id, quantity: q });
+      want.set(l.productId!, Math.round((need - q) * 1000) / 1000);
+    }
+  }
+  const missing = [...want.entries()].filter(([, v]) => v > 0.0005);
+  return { lines: out, missing: missing.map(([productId]) => productId) };
+}

@@ -105,13 +105,13 @@ export default async function InvoicesPage({ searchParams }: PageProps<"/ventes/
                   <Link href={`/ventes/factures/${i.id}`} className="hover:text-accent">
                     {i.number ?? "Brouillon"}
                   </Link>
-                  {(i.kind !== "invoice" || i.purpose !== "standard") && <span className="block font-sans text-xs text-text-3">{i.kind === "proforma" ? KIND_LABEL.proforma : PURPOSE_LABEL[i.purpose]}</span>}
+                  {(i.kind !== "invoice" || i.purpose !== "standard") && <span className="block font-sans text-xs text-text-3">{i.kind !== "invoice" ? KIND_LABEL[i.kind] : PURPOSE_LABEL[i.purpose]}</span>}
                 </td>
                 <td>{customer}</td>
                 <td className="whitespace-nowrap text-text-2">{formatDate(i.invoiceDate)}</td>
-                <td className="whitespace-nowrap text-text-2">{i.kind === "proforma" ? "—" : formatDate(i.dueDate)}</td>
+                <td className="whitespace-nowrap text-text-2">{i.kind !== "invoice" ? "—" : formatDate(i.dueDate)}</td>
                 <td className="text-right">{formatMad(i.totalTtc)}</td>
-                <td className="text-right">{i.kind === "proforma" || i.status === "draft" ? "—" : formatMad(Number(i.totalTtc) - Number(i.paidAmount))}</td>
+                <td className="text-right">{i.kind !== "invoice" || i.status === "draft" ? "—" : formatMad(Number(i.totalTtc) - Number(i.paidAmount))}</td>
                 <td>
                   <InvoiceBadge inv={i} today={today} />
                 </td>

@@ -64,3 +64,13 @@ describe("règles des factures", () => {
     expect(depositLines([{ rate: 20, base: 5000 }], 30, "BC-1")[0].designation).not.toContain("TVA");
   });
 });
+
+import { creditQuantities } from "@/lib/invoice-rules";
+describe("avoir d'un retour", () => {
+  it("répartit les quantités par produit sur les lignes, dans la limite créditable", () => {
+    const lines = [{ id: 1, productId: "a", left: 2 }, { id: 2, productId: "a", left: 5 }, { id: 3, productId: "b", left: 1 }];
+    expect(creditQuantities([{ productId: "a", quantity: 3 }], lines)).toEqual({ lines: [{ lineId: 1, quantity: 2 }, { lineId: 2, quantity: 1 }], missing: [] });
+    expect(creditQuantities([{ productId: "b", quantity: 2 }], lines).missing).toEqual(["b"]);
+    expect(creditQuantities([{ productId: "z", quantity: 1 }], lines).missing).toEqual(["z"]);
+  });
+});

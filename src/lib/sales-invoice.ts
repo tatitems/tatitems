@@ -1,7 +1,8 @@
 import { and, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import type { Tx } from "@/db";
 import * as schema from "@/db/schema";
-import { dueDateFor, depositLines } from "@/lib/invoice-rules";
+import { recomputePaid } from "@/lib/customer-payment";
+import { creditQuantities, depositLines, dueDateFor } from "@/lib/invoice-rules";
 import { nextDocumentNumber } from "@/lib/numbering";
 import { lineHt, quoteTotals } from "@/lib/quote";
 import { moroccoYear } from "@/lib/stock-moves";
@@ -188,4 +189,87 @@ export async function unpaidInvoicesTotal(tx: Tx, customerId: string) {
     .from(schema.salesInvoice)
     .where(and(eq(schema.salesInvoice.customerId, customerId), eq(schema.salesInvoice.kind, "invoice"), inArray(schema.salesInvoice.status, ["validated", "sent"])));
   return Math.max(0, Number(r.v));
+}
+
+/** Quantité déjà créditée par ligne d'une facture. */
+async function creditedByLine(tx: Tx, invoiceId: number) {
+  const rows = await tx
+    .select({ line: schema.salesInvoiceLine.creditedLineId, q: sql<string>`sum(${schema.salesInvoiceLine.quantity})` })
+    .from(schema.salesInvoiceLine)
+    .innerJoin(schema.salesInvoice, eq(schema.salesInvoice.id, schema.salesInvoiceLine.invoiceId))
+    .where(and(eq(schema.salesInvoice.originId, invoiceId), eq(schema.salesInvoice.kind, "credit_note")))
+    .groupBy(schema.salesInvoiceLine.creditedLineId);
+  return new Map(rows.map((r) => [r.line!, Number(r.q)]));
+}
+
+/** Lignes d'une facture avec la quantité encore créditable (lignes d'acompte déduit exclues : prix négatif). */
+export async function creditableLines(tx: Tx, invoiceId: number) {
+  const lines = await tx.select().from(schema.salesInvoiceLine).where(eq(schema.salesInvoiceLine.invoiceId, invoiceId)).orderBy(schema.salesInvoiceLine.position);
+  const done = await creditedByLine(tx, invoiceId);
+  return lines.filter((l) => Number(l.unitPrice) > 0).map((l) => ({ ...l, left: Math.round((Number(l.quantity) - (done.get(l.id) ?? 0)) * 1000) / 1000 }));
+}
+
+/**
+ * Avoir, total ou partiel, d'une facture validée. Il est validé et numéroté (AV) tout de suite et vient en
+ * déduction du reste à payer. Une facture entièrement créditée passe « annulée par avoir ».
+ * shortcut: l'avoir ne peut pas dépasser le reste à payer (pas de remboursement), à lever avec les remboursements.
+ */
+export async function createCreditNote(tx: Tx, me: Me, input: { invoiceId: number; date: string; reason: string; lines: { lineId: number; quantity: number }[]; returnId?: number | null }) {
+  const [inv] = await tx.select().from(schema.salesInvoice).where(eq(schema.salesInvoice.id, input.invoiceId)).for("update");
+  if (!inv) throw new Error("Facture introuvable.");
+  if (inv.kind !== "invoice" || !inv.number || (inv.status !== "validated" && inv.status !== "sent")) throw new Error("Seule une facture validée donne lieu à un avoir.");
+  if (!input.lines.length) throw new Error("Indiquez au moins une quantité à créditer.");
+  const avail = new Map((await creditableLines(tx, inv.id)).map((l) => [l.id, l]));
+  const picked: Line[] = [];
+  const links: number[] = [];
+  for (const q of input.lines) {
+    const l = avail.get(q.lineId);
+    if (!l) throw new Error("Ligne inconnue ou non créditable.");
+    if (!(q.quantity > 0)) throw new Error("Quantité invalide.");
+    if (q.quantity > l.left + 0.0005) throw new Error(`« ${l.designation} » : ${l.left} seulement restent créditables.`);
+    picked.push({ productId: l.productId, orderLineId: l.orderLineId, designation: l.designation, quantity: q.quantity, unitPrice: Number(l.unitPrice), discountPct: Number(l.discountPct), taxRate: Number(l.taxRate) });
+    links.push(l.id);
+  }
+  const t = quoteTotals(picked);
+  const left = Math.round((Number(inv.totalTtc) - Number(inv.paidAmount)) * 100) / 100;
+  if (t.ttc > left + 0.004) throw new Error(`L'avoir (${t.ttc.toFixed(2)} MAD) dépasse le reste à payer de la facture (${left.toFixed(2)} MAD) : annulez d'abord le paiement concerné.`);
+  const number = await nextDocumentNumber(tx, "AV", Number(input.date.slice(0, 4)) || moroccoYear());
+  const [cn] = await tx
+    .insert(schema.salesInvoice)
+    .values({ number, kind: "credit_note", status: "validated", customerId: inv.customerId, orderId: inv.orderId, originId: inv.id, returnId: input.returnId ?? null, invoiceDate: input.date, dueDate: input.date, notes: input.reason, totalHt: String(t.ht), totalTax: String(t.tax), totalTtc: String(t.ttc), createdBy: me.id, createdByName: me.name, validatedAt: new Date(), validatedByName: me.name })
+    .returning();
+  await tx.insert(schema.salesInvoiceLine).values(
+    picked.map((l, i) => ({ invoiceId: cn.id, position: i + 1, productId: l.productId, orderLineId: l.orderLineId, creditedLineId: links[i], designation: l.designation, quantity: String(l.quantity), unitPrice: String(l.unitPrice), discountPct: String(l.discountPct), taxRate: String(l.taxRate), lineHt: String(lineHt(l)) })),
+  );
+  await recomputePaid(tx, [inv.id]);
+  // Crédit limité au reste à payer : une facture entièrement créditée n'a reçu aucun paiement.
+  const full = (await creditedTotal(tx, inv.id)) >= Number(inv.totalTtc) - 0.004;
+  if (full) await tx.update(schema.salesInvoice).set({ status: "cancelled", cancelledAt: new Date(), cancelReason: `Annulée par l'avoir ${number}` }).where(eq(schema.salesInvoice.id, inv.id));
+  return { creditNote: cn, invoice: inv, cancelled: full };
+}
+
+async function creditedTotal(tx: Tx, invoiceId: number) {
+  const [r] = await tx
+    .select({ v: sql<string>`coalesce(sum(${schema.salesInvoice.totalTtc}), 0)` })
+    .from(schema.salesInvoice)
+    .where(and(eq(schema.salesInvoice.originId, invoiceId), eq(schema.salesInvoice.kind, "credit_note")));
+  return Number(r.v);
+}
+
+/** Avoir d'un retour accepté : crédite, sur la facture du bon d'origine, les quantités retournées. */
+export async function createCreditFromReturn(tx: Tx, me: Me, returnId: number, date: string) {
+  const [ret] = await tx.select().from(schema.customerReturn).where(eq(schema.customerReturn.id, returnId)).for("update");
+  if (!ret) throw new Error("Retour introuvable.");
+  if (ret.status !== "accepted") throw new Error("Seul un retour accepté donne lieu à un avoir.");
+  const [dup] = await tx.select({ n: schema.salesInvoice.number }).from(schema.salesInvoice).where(and(eq(schema.salesInvoice.returnId, returnId), eq(schema.salesInvoice.kind, "credit_note")));
+  if (dup) throw new Error(`L'avoir ${dup.n} existe déjà pour ce retour.`);
+  const [d] = await tx.select().from(schema.delivery).where(eq(schema.delivery.id, ret.deliveryId));
+  if (!d.invoiceId) throw new Error("Le bon d'origine n'est pas facturé : aucun avoir à émettre.");
+  const [inv] = await tx.select().from(schema.salesInvoice).where(eq(schema.salesInvoice.id, d.invoiceId));
+  if (inv.status === "draft") throw new Error(`La facture du bon n'est pas encore validée : validez-la, ou supprimez ce brouillon.`);
+  const rl = await tx.select().from(schema.customerReturnLine).where(eq(schema.customerReturnLine.returnId, returnId));
+  const avail = await creditableLines(tx, inv.id);
+  const plan = creditQuantities(rl.map((x) => ({ productId: x.productId, quantity: Number(x.quantity) })), avail.map((l) => ({ id: l.id, productId: l.productId, left: l.left })));
+  if (plan.missing.length) throw new Error("Une partie des produits retournés n'est plus créditable sur la facture (déjà créditée ?).");
+  return createCreditNote(tx, me, { invoiceId: inv.id, date, reason: `Retour ${ret.number} : ${ret.reason}`, lines: plan.lines, returnId });
 }

@@ -23,7 +23,11 @@ export async function recomputePaid(tx: Tx, invoiceIds: number[]) {
       .from(schema.paymentAllocation)
       .innerJoin(schema.customerPayment, eq(schema.customerPayment.id, schema.paymentAllocation.paymentId))
       .where(and(eq(schema.paymentAllocation.invoiceId, id), ne(schema.customerPayment.status, "bounced"), ne(schema.customerPayment.status, "cancelled")));
-    await tx.update(schema.salesInvoice).set({ paidAmount: String(c(Number(r.v))), updatedAt: new Date() }).where(eq(schema.salesInvoice.id, id));
+    const [cr] = await tx
+      .select({ v: sql<string>`coalesce(sum(${schema.salesInvoice.totalTtc}), 0)` })
+      .from(schema.salesInvoice)
+      .where(and(eq(schema.salesInvoice.originId, id), eq(schema.salesInvoice.kind, "credit_note")));
+    await tx.update(schema.salesInvoice).set({ paidAmount: String(c(Number(r.v) + Number(cr.v))), updatedAt: new Date() }).where(eq(schema.salesInvoice.id, id));
   }
 }
 
