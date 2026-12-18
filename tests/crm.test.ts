@@ -107,3 +107,19 @@ describe("loi 09-08", () => {
     expect([c.name, c.contactName, c.phone, c.email, c.address, c.active]).toEqual(["Cabinet X", "Anonymisé", "", "", "", false]);
   });
 });
+
+import { receiveSiteRequest, siteRequestSchema } from "@/lib/site-request";
+describe("demande du site", () => {
+  it("validation, création, doublon signalé", async () => {
+    expect(siteRequestSchema.safeParse({ name: "Dr S", consent: false, email: "a@b.ma" }).success).toBe(false);
+    expect(siteRequestSchema.safeParse({ name: "Dr S", consent: true }).success).toBe(false); // ni email ni téléphone
+    const input = siteRequestSchema.parse({ name: "Dr Site", clinic: "Cabinet Site", phone: "0677889900", consent: true, items: [{ name: "Bone Expander", qty: 2 }] });
+    const p = await receiveSiteRequest(db as never, input, "2026-12-18");
+    expect([p.source, p.consentDate, p.products, p.createdBy]).toEqual(["site", "2026-12-18", "Bone Expander × 2", null]);
+    const [a] = await db.select().from(schema.activity).where(eq(schema.activity.prospectId, p.id));
+    expect(a.dueDate).toBe("2026-12-18");
+    const again = await receiveSiteRequest(db as never, input, "2026-12-18");
+    expect(again.id).not.toBe(p.id);
+    expect(again.need).toMatch(/Doublon possible/);
+  });
+});

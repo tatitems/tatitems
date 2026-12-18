@@ -5,7 +5,7 @@ import * as schema from "@/db/schema";
 import { nextCustomerCode } from "@/lib/customer-input";
 import { emailKey, isClosed, phoneKey, probabilityFor, STAGES, type Stage } from "@/lib/crm";
 
-type Me = { id: string; name: string };
+type Me = { id: string | null; name: string };
 
 export type ProspectInput = {
   name: string;

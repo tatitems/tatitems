@@ -9,6 +9,8 @@ x-env: &env
   DATABASE_URL: postgres://tms:${PG_PASSWORD}@db:5432/tati_tms
   BETTER_AUTH_URL: ${TMS_URL}
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+  SITE_API_KEY: ${SITE_API_KEY:-}
+  SITE_ORIGIN: ${SITE_ORIGIN:-}
 
 services:
   db:
